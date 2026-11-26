@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  画面の中の文は Compose の側に日本語で直接書いている(日本語だけの個人用アプリのため)。
+  ここには、OS の側から参照される文字列だけを置く。
+-->
+<resources>
+    <string name="app_name">DailyMeter</string>
+    <string name="shortcut_bed_short">就寝を記録</string>
+    <string name="shortcut_bed_long">いまの時刻で就寝を記録する</string>
+    <string name="shortcut_wake_short">起床を記録</string>
+    <string name="shortcut_wake_long">いまの時刻で起床を記録する</string>
+    <string name="shortcut_drink_short">飲酒を記録</string>
+    <string name="shortcut_drink_long">飲酒の記録を追加する</string>
+    <string name="widget_sleep_label">睡眠</string>
+    <string name="widget_sleep_description">昨夜の睡眠時間と、今週の平均を表示します</string>
+    <string name="widget_drink_label">飲酒</string>
+    <string name="widget_drink_description">今週の純アルコール量と、飲まない日の連続を表示します</string>
+    <string name="widget_habit_label">習慣</string>
+    <string name="widget_habit_description">今日の習慣のチェックリストを表示します。タップで達成を記録できます</string>
+    <string name="channel_sleep">睡眠のリマインダ</string>
+    <string name="channel_habit">習慣のリマインダ</string>
+</resources>

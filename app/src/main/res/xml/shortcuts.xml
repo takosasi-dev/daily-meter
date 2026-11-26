@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 決まったショートカットだけ。習慣ごとのショートカットは作っていない(動的なショートカットが要るため)。 -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutId="sleep_bed"
+        android:shortcutLongLabel="@string/shortcut_bed_long"
+        android:shortcutShortLabel="@string/shortcut_bed_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="io.github.takosasidev.dailymeter.ui.MainActivity"
+            android:targetPackage="io.github.takosasidev.dailymeter">
+            <extra
+                android:name="io.github.takosasidev.dailymeter.DESTINATION"
+                android:value="sleep_bed" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutId="sleep_wake"
+        android:shortcutLongLabel="@string/shortcut_wake_long"
+        android:shortcutShortLabel="@string/shortcut_wake_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="io.github.takosasidev.dailymeter.ui.MainActivity"
+            android:targetPackage="io.github.takosasidev.dailymeter">
+            <extra
+                android:name="io.github.takosasidev.dailymeter.DESTINATION"
+                android:value="sleep_wake" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutId="drink_new"
+        android:shortcutLongLabel="@string/shortcut_drink_long"
+        android:shortcutShortLabel="@string/shortcut_drink_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="io.github.takosasidev.dailymeter.ui.MainActivity"
+            android:targetPackage="io.github.takosasidev.dailymeter">
+            <extra
+                android:name="io.github.takosasidev.dailymeter.DESTINATION"
+                android:value="drink_new" />
+        </intent>
+    </shortcut>
+</shortcuts>

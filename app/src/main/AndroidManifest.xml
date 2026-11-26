@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      INTERNET の権限は宣言しない。権限が無ければ、通信のコードが紛れ込んでも実行時に失敗するので、
+      完全オフラインが仕組みとして保たれる。USE_EXACT_ALARM も宣言しない(限られた用途向けのため)。
+    -->
+    <!-- リマインダの通知を出す(Android 13 以降は、利用者が許可したときだけ) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- リマインダを決めた時刻に鳴らす(利用者が設定で許可したときだけ正確になる) -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- 端末を再起動すると消えるアラームを、起動のあとに登録し直す -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <application
+        android:name=".DailyMeterApp"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.App">
+
+        <activity
+            android:name=".ui.MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- アイコンの長押しの「就寝を記録」「起床を記録」「飲酒を記録」 -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+
+        <!-- リマインダの発火と、通知のアクションボタンの受け口。外のアプリからは呼べない。 -->
+        <receiver
+            android:name=".platform.reminder.ReminderReceiver"
+            android:exported="false" />
+
+        <!-- 再起動・時計や時間帯の変更・アプリの更新のあとに、アラームを登録し直す。 -->
+        <receiver
+            android:name=".platform.reminder.BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 正確なアラームの許可が与えられたときに、全件を正確なアラームで登録し直す。 -->
+        <receiver
+            android:name=".platform.reminder.ExactAlarmPermissionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- ホーム画面のウィジェット(Jetpack Glance)。モジュールごとに 1 種 -->
+        <receiver
+            android:name=".modules.sleep.SleepWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_sleep_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_sleep_info" />
+        </receiver>
+        <receiver
+            android:name=".modules.drink.DrinkWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_drink_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_drink_info" />
+        </receiver>
+        <receiver
+            android:name=".modules.habit.HabitWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_habit_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_habit_info" />
+        </receiver>
+    </application>
+</manifest>

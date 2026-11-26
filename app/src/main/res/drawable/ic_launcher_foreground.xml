@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 縦の棒が 3 本(睡眠・飲酒・習慣の 3 つのメーター)。自分で描いた図形だけ。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 棒の溝 -->
+    <path
+        android:fillColor="#455A64"
+        android:pathData="M35,32h8a2,2 0,0 1,2 2v40a2,2 0,0 1,-2 2h-8a2,2 0,0 1,-2 -2v-40a2,2 0,0 1,2 -2z M50,32h8a2,2 0,0 1,2 2v40a2,2 0,0 1,-2 2h-8a2,2 0,0 1,-2 -2v-40a2,2 0,0 1,2 -2z M65,32h8a2,2 0,0 1,2 2v40a2,2 0,0 1,-2 2h-8a2,2 0,0 1,-2 -2v-40a2,2 0,0 1,2 -2z" />
+    <!-- 棒の中身 -->
+    <path
+        android:fillColor="#90CAF9"
+        android:pathData="M33,46h12v28a2,2 0,0 1,-2 2h-8a2,2 0,0 1,-2 -2z" />
+    <path
+        android:fillColor="#A5D6A7"
+        android:pathData="M48,60h12v14a2,2 0,0 1,-2 2h-8a2,2 0,0 1,-2 -2z" />
+    <path
+        android:fillColor="#FFE082"
+        android:pathData="M63,38h12v36a2,2 0,0 1,-2 2h-8a2,2 0,0 1,-2 -2z" />
+</vector>
