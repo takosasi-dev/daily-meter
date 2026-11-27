@@ -11,7 +11,8 @@
 | AndroidX Core KTX(androidx.core:core-ktx) | 1.13.1 | Apache-2.0 |
 | AndroidX Lifecycle(lifecycle-runtime-ktx / lifecycle-runtime-compose / lifecycle-viewmodel-compose) | 2.8.6 | Apache-2.0 |
 | AndroidX Activity Compose(androidx.activity:activity-compose) | 1.9.2 | Apache-2.0 |
-| Jetpack Compose(ui / ui-graphics / ui-tooling-preview / material3 / material-icons-extended) | BOM 2024.10.00 | Apache-2.0 |
+| Jetpack Compose(ui / ui-graphics / ui-tooling-preview / material-icons-extended) | BOM 2024.10.00 | Apache-2.0 |
+| Compose Material 3(androidx.compose.material3:material3。Material 3 Expressive の部品のため) | 1.5.0-alpha12 | Apache-2.0 |
 | Navigation Compose(androidx.navigation:navigation-compose) | 2.8.2 | Apache-2.0 |
 | Room(room-runtime / room-ktx) | 2.6.1 | Apache-2.0 |
 | Jetpack Glance(glance-appwidget / glance-material3) | 1.1.0 | Apache-2.0 |
@@ -33,6 +34,9 @@
 | JUnit 4 | 4.13.2 | EPL-1.0 |
 | kotlin-test-junit | 2.0.21 | Apache-2.0 |
 | kotlinx-coroutines-test | 1.9.0 | Apache-2.0 |
+| Compose UI Test(androidx.compose.ui:ui-test-junit4) | BOM 2024.10.00 | Apache-2.0 |
+| Robolectric(org.robolectric:robolectric。画面を PC の上で画像にするため) | 4.14.1 | MIT |
+| Roborazzi(io.github.takahirom.roborazzi:roborazzi / roborazzi-compose。同上) | 1.32.2 | Apache-2.0 |
 
 Apache License 2.0 の全文: <https://www.apache.org/licenses/LICENSE-2.0>
 

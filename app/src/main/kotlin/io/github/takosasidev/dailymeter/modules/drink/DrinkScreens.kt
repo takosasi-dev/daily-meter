@@ -1,31 +1,43 @@
 // 飲酒の入口の画面(今週の量、飲まない日の連続、カレンダー、一覧と絞り込み)と、記録の編集の画面。
 // 文と色は中立にする。量が多い日を目立たせず、飲まない日を明るい色にする。目安を超えても強い警告は出さない。
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.takosasidev.dailymeter.modules.drink
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.LocalBar
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -41,8 +53,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,7 +74,12 @@ import io.github.takosasidev.dailymeter.ui.common.ChoiceChips
 import io.github.takosasidev.dailymeter.ui.common.ConfirmDialog
 import io.github.takosasidev.dailymeter.ui.common.DateField
 import io.github.takosasidev.dailymeter.ui.common.EmptyState
+import io.github.takosasidev.dailymeter.ui.common.GroupGap
 import io.github.takosasidev.dailymeter.ui.common.HeatCell
+import io.github.takosasidev.dailymeter.ui.common.MenuChip
+import io.github.takosasidev.dailymeter.ui.common.MeterBar
+import io.github.takosasidev.dailymeter.ui.common.groupShape
+import io.github.takosasidev.dailymeter.ui.theme.isDarkScheme
 import io.github.takosasidev.dailymeter.ui.common.MonthHeatmap
 import io.github.takosasidev.dailymeter.ui.common.MonthSwitcher
 import io.github.takosasidev.dailymeter.ui.common.ScreenScaffold
@@ -73,6 +93,14 @@ import java.time.YearMonth
 
 /** 飲まない日の色(明るい緑)。量のある日は、彩度の無い落ち着いた濃淡にする。 */
 private val SoberGreen = Color(0xFF7CB342)
+
+/** 飲まない日の緑の「淡い地」と「文字・記号」の組。明るい緑のままの文字は白い地で読みにくいので、濃さを地に合わせる。 */
+@Composable
+private fun soberTones(): Pair<Color, Color> = if (isDarkScheme()) {
+    lerp(MaterialTheme.colorScheme.surface, SoberGreen, 0.3f) to Color(0xFFAED581)
+} else {
+    lerp(MaterialTheme.colorScheme.surface, SoberGreen, 0.18f) to Color(0xFF33691E)
+}
 
 @Composable
 fun DrinkHomeScreen(onEdit: (Long, LocalDate?) -> Unit, onStats: () -> Unit, onSettings: () -> Unit) {
@@ -118,26 +146,32 @@ fun DrinkHomeScreen(onEdit: (Long, LocalDate?) -> Unit, onStats: () -> Unit, onS
             IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = "飲酒の設定") }
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { onEdit(0L, null) }) { Icon(Icons.Filled.Add, contentDescription = "飲酒を記録する") }
+            ExtendedFloatingActionButton(
+                onClick = { onEdit(0L, null) },
+                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                text = { Text("飲酒を記録する") },
+            )
         },
     ) { padding ->
+        val cards = if (settings.soberDayStreakEnabled) 3 else 2
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(GroupGap),
         ) {
             item {
-                SectionCard("今週") {
+                SectionCard("今週", shape = groupShape(0, cards)) {
                     val weekGrams = DrinkCalc.weekGrams(grams, today, app.week)
                     val weekCost = Aggregate.weekTotal(records.dayCost(), today, app.week)
-                    Text("純アルコール量 ${Format.grams(weekGrams)}", style = MaterialTheme.typography.headlineSmall)
+                    Text("純アルコール量", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(Format.grams(weekGrams), style = MaterialTheme.typography.displaySmallEmphasized)
                     Text("費用 ${weekCost.toLong()} 円", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     settings.weeklyGuidelineGrams?.takeIf { it > 0 }?.let { guide ->
                         // 目安を超えても、色を少し変えるだけにする(強い警告や通知で追い詰めない)
                         val over = weekGrams > guide
-                        LinearProgressIndicator(
-                            progress = { (weekGrams / guide).toFloat().coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth(),
+                        MeterBar(
+                            (weekGrams / guide).toFloat(),
+                            Modifier.padding(top = 4.dp),
                             color = if (over) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
                         )
                         Text(
@@ -154,25 +188,29 @@ fun DrinkHomeScreen(onEdit: (Long, LocalDate?) -> Unit, onStats: () -> Unit, onS
             if (settings.soberDayStreakEnabled) {
                 item {
                     val streak = DrinkCalc.soberStreak(today, drinkDays, startDay)
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text("飲まない日の連続", style = MaterialTheme.typography.titleMedium)
+                    SectionCard("飲まない日の連続", shape = groupShape(1, cards)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(48.dp).clip(CircleShape).background(soberTones().first),
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(Icons.Filled.Spa, contentDescription = null, tint = soberTones().second) }
                             Text(
                                 if (streak > 0) "$streak 日 続いています" else "今日から数え直しです",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = if (streak > 0) SoberGreen else MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                "昨日までの日数です。今日は、1 日が終わってから数えます。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.headlineSmallEmphasized,
+                                color = if (streak > 0) soberTones().second else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(start = 14.dp),
                             )
                         }
+                        Text(
+                            "昨日までの日数です。今日は、1 日が終わってから数えます。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
             item {
-                SectionCard("カレンダー") {
+                SectionCard("カレンダー", shape = groupShape(cards - 1, cards)) {
                     MonthSwitcher(month, { month = it })
                     val scale = remember { HeatScale.thresholds(20.0, 40.0, 60.0) }
                     val muted = MaterialTheme.colorScheme.onSurface
@@ -222,28 +260,46 @@ fun DrinkHomeScreen(onEdit: (Long, LocalDate?) -> Unit, onStats: () -> Unit, onS
                 item { EmptyState(Icons.Filled.LocalBar, "飲酒の記録はまだありません", "飲んだ時に、右下の ＋ から種別と量を入れて記録します。") }
             } else {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        OutlinedTextField(query, { query = it }, label = { Text("種別で探す") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        ChoiceChips(listOf(0 to "全部の期間", 7 to "7 日", 30 to "30 日", 90 to "90 日"), period, { period = it })
-                        ChoiceChips(listOf("ALL" to "量を問わない", "LOW" to "20 g 未満", "HIGH" to "20 g 以上"), amount, { amount = it })
-                        ChoiceChips(listOf("DATE" to "日付の順", "AMOUNT" to "量の順"), sort, { sort = it })
+                    Column(Modifier.padding(top = 16.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            query, { query = it }, label = { Text("種別で探す") }, singleLine = true,
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                            shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth(),
+                        )
+                        // 絞り込みの条件は 1 行の札にまとめる(押すと選択肢が開く)
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MenuChip(listOf(0 to "全部の期間", 7 to "7 日", 30 to "30 日", 90 to "90 日"), period, { period = it })
+                            MenuChip(listOf("ALL" to "量を問わない", "LOW" to "20 g 未満", "HIGH" to "20 g 以上"), amount, { amount = it })
+                            MenuChip(listOf("DATE" to "日付の順", "AMOUNT" to "量の順"), sort, { sort = it })
+                        }
                     }
                 }
-                if (shown.isEmpty()) item { Text("この条件に合う記録はありません。") }
-                items(shown, key = { it.id }) { record ->
-                    Card(Modifier.fillMaxWidth().clickable { onEdit(record.id, null) }) {
-                        Column(Modifier.padding(12.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(record.drinkTypeName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                Text(Format.grams(record.pureAlcoholGrams), style = MaterialTheme.typography.labelLarge)
+                if (shown.isEmpty()) item { Text("この条件に合う記録はありません。", modifier = Modifier.padding(16.dp)) }
+                itemsIndexed(shown, key = { _, it -> it.id }) { index, record ->
+                    Card(onClick = { onEdit(record.id, null) }, shape = groupShape(index, shown.size), modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.secondaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Filled.LocalBar, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(22.dp))
                             }
-                            Text(
-                                "${record.day}・${record.volumeMl} mL・${Format.number(record.abvPercent)}%" +
-                                    (record.cost?.let { "・$it 円" } ?: "") + (record.location?.let { "・$it" } ?: ""),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            record.memo?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2) }
+                            Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        record.drinkTypeName, style = MaterialTheme.typography.titleMediumEmphasized,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                                    )
+                                    Text(Format.grams(record.pureAlcoholGrams), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 8.dp))
+                                }
+                                Text(
+                                    "${record.day}・${record.volumeMl} mL・${Format.number(record.abvPercent)}%" +
+                                        (record.cost?.let { "・$it 円" } ?: "") + (record.location?.let { "・$it" } ?: ""),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                record.memo?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                            }
                         }
                     }
                 }
@@ -300,46 +356,55 @@ private fun DrinkEditForm(initial: DrinkRecordEntity?, modifier: Modifier, onDon
     }
 
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(GroupGap),
     ) {
-        DateField("日付", day, { day = it }, maxDate = today)
-        SuggestField(type, { pickType(it) }, "種別(ビール、ワインなど)", typeSuggestions)
-
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                volume, { volume = it }, label = { Text("量(mL)") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
-            )
-            OutlinedButton(onClick = { volume = ((volumeMl ?: 0) - 50).coerceAtLeast(0).toString() }) { Text("−50") }
-            OutlinedButton(onClick = { volume = ((volumeMl ?: 0) + 50).coerceAtMost(DrinkCalc.MAX_VOLUME_ML).toString() }) { Text("＋50") }
-        }
-        ChoiceChips(listOf(180 to "180", 350 to "350", 500 to "500", 720 to "720"), volumeMl ?: -1, { volume = it.toString() })
-
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                abv, { abv = it }, label = { Text("度数(%)") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f),
-            )
-            OutlinedButton(onClick = { abv = Format.number(((abvPercent ?: 0.0) - 0.5).coerceAtLeast(0.0)) }) { Text("−0.5") }
-            OutlinedButton(onClick = { abv = Format.number(((abvPercent ?: 0.0) + 0.5).coerceAtMost(100.0)) }) { Text("＋0.5") }
+        val field = RoundedCornerShape(16.dp)
+        SectionCard(null, shape = groupShape(0, 3)) {
+            DateField("日付", day, { day = it }, maxDate = today, modifier = Modifier.fillMaxWidth())
+            SuggestField(type, { pickType(it) }, "種別(ビール、ワインなど)", typeSuggestions)
         }
 
         val problem = DrinkCalc.validate(volumeMl, abvPercent)
-        Text(
-            if (problem == null) "純アルコール量: ${Format.grams(DrinkCalc.pureAlcoholGrams(volumeMl!!, abvPercent!!))}" else problem,
-            color = if (problem == null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
-        )
+        SectionCard(null, shape = groupShape(1, 3)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(
+                    volume, { volume = it }, label = { Text("量(mL)") }, singleLine = true, shape = field,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
+                )
+                FilledTonalButton(onClick = { volume = ((volumeMl ?: 0) - 50).coerceAtLeast(0).toString() }) { Text("−50") }
+                FilledTonalButton(onClick = { volume = ((volumeMl ?: 0) + 50).coerceAtMost(DrinkCalc.MAX_VOLUME_ML).toString() }) { Text("＋50") }
+            }
+            ChoiceChips(listOf(180 to "180", 350 to "350", 500 to "500", 720 to "720"), volumeMl ?: -1, { volume = it.toString() })
 
-        OutlinedTextField(
-            cost, { cost = it }, label = { Text("費用(円・任意)") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
-        )
-        SuggestField(location, { location = it }, "場所(自宅、外食など・任意)", locationHistory)
-        OutlinedTextField(memo, { memo = it }, label = { Text("メモ・体調(任意)") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(
+                    abv, { abv = it }, label = { Text("度数(%)") }, singleLine = true, shape = field,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f),
+                )
+                FilledTonalButton(onClick = { abv = Format.number(((abvPercent ?: 0.0) - 0.5).coerceAtLeast(0.0)) }) { Text("−0.5") }
+                FilledTonalButton(onClick = { abv = Format.number(((abvPercent ?: 0.0) + 0.5).coerceAtMost(100.0)) }) { Text("＋0.5") }
+            }
 
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Text(
+                if (problem == null) "純アルコール量: ${Format.grams(DrinkCalc.pureAlcoholGrams(volumeMl!!, abvPercent!!))}" else problem,
+                style = if (problem == null) MaterialTheme.typography.titleMediumEmphasized else MaterialTheme.typography.bodyMedium,
+                color = if (problem == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            )
+        }
+
+        SectionCard(null, shape = groupShape(2, 3)) {
+            OutlinedTextField(
+                cost, { cost = it }, label = { Text("費用(円・任意)") }, singleLine = true, shape = field,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
+            )
+            SuggestField(location, { location = it }, "場所(自宅、外食など・任意)", locationHistory)
+            OutlinedTextField(memo, { memo = it }, label = { Text("メモ・体調(任意)") }, shape = field, modifier = Modifier.fillMaxWidth(), minLines = 2)
+        }
+
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
         Button(
+            shapes = ButtonDefaults.shapes(),
             onClick = {
                 val costYen = cost.trim().takeIf { it.isNotEmpty() }?.toIntOrNull()
                 when {
@@ -366,10 +431,12 @@ private fun DrinkEditForm(initial: DrinkRecordEntity?, modifier: Modifier, onDon
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("保存") }
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 56.dp),
+        ) { Text("保存", style = MaterialTheme.typography.titleMedium) }
         if (initial != null) {
-            TextButton(onClick = { confirmDelete = true }) { Text("この記録を削除", color = MaterialTheme.colorScheme.error) }
+            TextButton(onClick = { confirmDelete = true }, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp)) {
+                Text("この記録を削除", color = MaterialTheme.colorScheme.error)
+            }
         }
     }
 

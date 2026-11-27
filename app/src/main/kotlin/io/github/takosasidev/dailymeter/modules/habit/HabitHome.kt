@@ -1,5 +1,7 @@
 // 習慣の入口の画面(今日やること)。1 タップで達成、数値目標は数字を足す、メモと気分、フリーズ。
 // 達成の演出(軽い振動・チェックの弾み・節目の紙吹雪)は、このモジュールの中だけに置く(INV-8)。設定で切れる。
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.takosasidev.dailymeter.modules.habit
 
 import androidx.compose.animation.core.Animatable
@@ -22,11 +24,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.CheckCircle
@@ -49,7 +53,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -74,7 +79,9 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -95,7 +102,11 @@ import io.github.takosasidev.dailymeter.platform.settings.SettingsRepo
 import io.github.takosasidev.dailymeter.ui.common.ChoiceChips
 import io.github.takosasidev.dailymeter.ui.common.ConfirmDialog
 import io.github.takosasidev.dailymeter.ui.common.EmptyState
+import io.github.takosasidev.dailymeter.ui.common.GroupGap
+import io.github.takosasidev.dailymeter.ui.common.MeterBar
 import io.github.takosasidev.dailymeter.ui.common.ScreenScaffold
+import io.github.takosasidev.dailymeter.ui.common.groupShape
+import io.github.takosasidev.dailymeter.ui.theme.accentTones
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -117,6 +128,12 @@ val HabitIcons: List<Pair<String, ImageVector>> = listOf(
     "music" to Icons.Filled.MusicNote,
     "art" to Icons.Filled.Brush,
     "heart" to Icons.Filled.Favorite,
+)
+
+/** 読み上げに渡すアイコンの名前(保存するキーは英語なので、そのまま読ませない)。 */
+val HabitIconLabels: Map<String, String> = mapOf(
+    "star" to "星", "fitness" to "運動", "study" to "勉強", "water" to "水", "sun" to "太陽", "calm" to "瞑想",
+    "nosmoke" to "禁煙", "food" to "食事", "music" to "音符", "art" to "絵筆", "heart" to "ハート",
 )
 
 fun habitIcon(key: String): ImageVector = HabitIcons.find { it.first == key }?.second ?: Icons.Filled.Star
@@ -215,51 +232,66 @@ fun HabitHomeScreen(onEdit: (Long) -> Unit, onDetail: (Long) -> Unit, onStats: (
     }
 
     Box(Modifier.fillMaxSize()) {
+        val doneCount = due.count { it.isDone(today) }
         ScreenScaffold(
             title = "今日の習慣",
+            // 達成の数は大きな見出しの下に出す(スクロールすると見出しごと縮む)
+            subtitle = if (views.isEmpty()) null else "今日は $doneCount / ${due.size} 件 達成",
             actions = {
                 IconButton(onClick = onStats) { Icon(Icons.Filled.BarChart, contentDescription = "統計とバッジ") }
                 IconButton(onClick = onManage) { Icon(Icons.Filled.Tune, contentDescription = "習慣の管理") }
             },
             floatingActionButton = {
-                FloatingActionButton(onClick = { onEdit(0L) }) { Icon(Icons.Filled.Add, contentDescription = "習慣を作る") }
+                ExtendedFloatingActionButton(
+                    onClick = { onEdit(0L) },
+                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    text = { Text("習慣を作る") },
+                )
             },
         ) { padding ->
             LazyColumn(
                 Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(GroupGap),
             ) {
                 if (views.isEmpty()) {
                     item { EmptyState(Icons.Filled.CheckCircle, "習慣はまだありません", "右下の ＋ から、続けたい事を 1 つ作ってみましょう。") }
                     return@LazyColumn
                 }
                 item {
-                    Text(
-                        "今日は ${due.count { it.isDone(today) }} / ${due.size} 件 達成",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    if (views.size > due.size) {
-                        Text(
-                            "今日は対象外の習慣が ${views.size - due.size} 件あります。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MeterBar(
+                            if (due.isEmpty()) 0f else doneCount.toFloat() / due.size,
+                            height = 12.dp,
+                            trackColor = MaterialTheme.colorScheme.secondaryContainer,
                         )
+                        if (views.size > due.size) {
+                            Text(
+                                "今日は対象外の習慣が ${views.size - due.size} 件あります。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        notice?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium) }
                     }
-                    notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                 }
                 item {
-                    OutlinedTextField(query, { query = it }, label = { Text("名前で探す") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    if (categories.isNotEmpty()) {
-                        ChoiceChips(
-                            listOf(-1L to "全部") + categories.map { it.id to it.name } + (0L to "未分類"),
-                            categoryFilter,
-                            { categoryFilter = it },
+                    Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            query, { query = it }, label = { Text("名前で探す") }, singleLine = true,
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                            shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth(),
                         )
+                        if (categories.isNotEmpty()) {
+                            ChoiceChips(
+                                listOf(-1L to "全部") + categories.map { it.id to it.name } + (0L to "未分類"),
+                                categoryFilter,
+                                { categoryFilter = it },
+                            )
+                        }
                     }
                 }
-                if (shown.isEmpty()) item { Text("この条件に合う、今日の習慣はありません。") }
+                if (shown.isEmpty()) item { Text("この条件に合う、今日の習慣はありません。", modifier = Modifier.padding(16.dp)) }
                 // カテゴリごとにまとめる。見出しを押すと畳める
                 val groups = (categories.map { it.id to it.name } + (0L to "未分類"))
                     .map { (id, name) -> Triple(id, name, shown.filter { (it.habit.categoryId ?: 0L) == id }) }
@@ -269,25 +301,29 @@ fun HabitHomeScreen(onEdit: (Long) -> Unit, onDetail: (Long) -> Unit, onStats: (
                     if (categories.isNotEmpty()) {
                         item(key = "group-$groupId") {
                             Row(
-                                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { collapsed[groupId] = !folded },
+                                Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(12.dp))
+                                    .heightIn(min = 48.dp).clickable { collapsed[groupId] = !folded }.padding(start = 16.dp, end = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
                                     "$name(${members.count { it.isDone(today) }}/${members.size})",
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.titleSmallEmphasized,
+                                    color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.weight(1f),
                                 )
                                 Icon(
                                     if (folded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
                                     contentDescription = if (folded) "開く" else "畳む",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
                     }
                     if (!folded) {
-                        items(members, key = { it.habit.id }) { view ->
+                        itemsIndexed(members, key = { _, it -> it.habit.id }) { index, view ->
                             HabitRow(
                                 view = view,
+                                shape = groupShape(index, members.size),
                                 summary = view.summary(today, week),
                                 done = view.isDone(today),
                                 frozen = view.entries[today]?.status == CheckStatus.SKIPPED_FREEZE,
@@ -360,6 +396,7 @@ fun HabitHomeScreen(onEdit: (Long) -> Unit, onDetail: (Long) -> Unit, onStats: (
 @Composable
 private fun HabitRow(
     view: HabitView,
+    shape: Shape,
     summary: String,
     done: Boolean,
     frozen: Boolean,
@@ -378,25 +415,40 @@ private fun HabitRow(
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
         label = "check",
     )
-    Card(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(accent.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
-                Icon(habitIcon(view.habit.iconKey), contentDescription = null, tint = accent)
+    val (tileColor, markColor) = accentTones(accent)
+    Card(shape = shape, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(tileColor), contentAlignment = Alignment.Center) {
+                Icon(habitIcon(view.habit.iconKey), contentDescription = null, tint = markColor, modifier = Modifier.size(22.dp))
             }
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(view.habit.name, style = MaterialTheme.typography.titleMedium)
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    view.habit.name,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    // 済んだ物は少し退かせる(済んだことは右の印と文字でも分かる)
+                    color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Text(
                     if (frozen) "今日はフリーズ・$summary" else summary,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (view.habit.isNumeric && !done) {
+                    val target = view.def.numericTarget ?: 1.0
+                    MeterBar(((view.entries[Clock.today()]?.numericValue ?: 0.0) / target).toFloat(), Modifier.padding(top = 4.dp), color = markColor, height = 6.dp)
+                }
             }
             // 色だけに頼らず、達成は塗りの丸にチェック、未達は空の丸で区別する
             IconButton(onClick = onCheck, modifier = Modifier.scale(scale)) {
                 when {
-                    done -> Icon(Icons.Filled.CheckCircle, contentDescription = "達成済み(押すと取り消し)", tint = accent, modifier = Modifier.size(32.dp))
-                    view.habit.isNumeric -> Icon(Icons.Filled.Add, contentDescription = "数字を足す", tint = accent, modifier = Modifier.size(32.dp))
-                    else -> Icon(Icons.Filled.RadioButtonUnchecked, contentDescription = "達成にする", modifier = Modifier.size(32.dp))
+                    done -> Icon(Icons.Filled.CheckCircle, contentDescription = "達成済み(押すと取り消し)", tint = markColor, modifier = Modifier.size(34.dp))
+                    view.habit.isNumeric -> Icon(Icons.Filled.AddCircle, contentDescription = "数字を足す", tint = markColor, modifier = Modifier.size(34.dp))
+                    else -> Icon(
+                        Icons.Filled.RadioButtonUnchecked, contentDescription = "達成にする",
+                        tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(34.dp),
+                    )
                 }
             }
             Box {

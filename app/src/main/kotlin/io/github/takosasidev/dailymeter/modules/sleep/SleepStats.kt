@@ -1,5 +1,7 @@
 // 睡眠の集計の画面(推移のグラフ、目標に対する割合、時刻のばらつき、カレンダー、傾向)と、睡眠の設定の画面。
 // 診断や断定はしない。数字と、事実の傾向だけを出す(INV-9)。
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.takosasidev.dailymeter.modules.sleep
 
 import androidx.compose.foundation.Canvas
@@ -12,8 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,7 +46,10 @@ import io.github.takosasidev.dailymeter.platform.settings.Clock
 import io.github.takosasidev.dailymeter.platform.settings.SettingsRepo
 import io.github.takosasidev.dailymeter.platform.settings.appScope
 import io.github.takosasidev.dailymeter.ui.common.ChartPoint
-import io.github.takosasidev.dailymeter.ui.common.ChoiceChips
+import io.github.takosasidev.dailymeter.ui.common.GroupGap
+import io.github.takosasidev.dailymeter.ui.common.Segmented
+import io.github.takosasidev.dailymeter.ui.common.StatTile
+import io.github.takosasidev.dailymeter.ui.common.groupShape
 import io.github.takosasidev.dailymeter.ui.common.HeatCell
 import io.github.takosasidev.dailymeter.ui.common.InsightList
 import io.github.takosasidev.dailymeter.ui.common.LineChart
@@ -78,22 +84,32 @@ fun SleepStatsScreen(onBack: () -> Unit) {
 
     ScreenScaffold(title = "睡眠の集計", onBack = onBack) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(GroupGap),
         ) {
-            SectionCard("睡眠時間の推移") {
-                ChoiceChips(listOf(Bucket.DAY to "日ごと", Bucket.WEEK to "週の平均", Bucket.MONTH to "月の平均"), bucket, { bucket = it })
+            SectionCard("睡眠時間の推移", shape = groupShape(0, 6)) {
+                Segmented(listOf(Bucket.DAY to "日ごと", Bucket.WEEK to "週の平均", Bucket.MONTH to "月の平均"), bucket, { bucket = it })
                 // 記録のある日だけで平均する(記録の無い日を 0 時間として混ぜない)
                 val points = Aggregate.average(daily, bucketFrom(today, bucket), today, bucket, week, AverageBase.DAYS_WITH_VALUE)
                     .map { ChartPoint(bucketLabel(it.day, bucket), it.value) }
                 LineChart(points, yLabel = { Format.duration(it.toInt()) })
             }
 
-            SectionCard("目標(${Format.duration(target)})に対する割合") {
+            SectionCard("目標(${Format.duration(target)})に対する割合", shape = groupShape(1, 6)) {
                 val todayMinutes = nights.filter { it.day == today }.sumOf { it.durationMinutes }
-                Text("今日: " + if (todayMinutes > 0) Format.percent(SleepCalc.achievementRatio(todayMinutes, target)) else "記録なし")
                 val weekAverage = SleepCalc.weekAverageMinutes(nights, today, week)
-                Text("今週の平均: " + (weekAverage?.let { Format.percent(SleepCalc.achievementRatio(it.toInt(), target)) } ?: "記録なし"))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    StatTile(
+                        "今日",
+                        if (todayMinutes > 0) Format.percent(SleepCalc.achievementRatio(todayMinutes, target)) else "記録なし",
+                        Modifier.weight(1f),
+                    )
+                    StatTile(
+                        "今週の平均",
+                        weekAverage?.let { Format.percent(SleepCalc.achievementRatio(it.toInt(), target)) } ?: "記録なし",
+                        Modifier.weight(1f),
+                    )
+                }
                 val naps = records.filter {
                     it.sleepType == SLEEP_NAP && it.day != null && LocalDate.parse(it.day) in week.weekStart(today)..week.weekEnd(today)
                 }
@@ -104,14 +120,14 @@ fun SleepStatsScreen(onBack: () -> Unit) {
                 )
             }
 
-            SectionCard("睡眠の質の推移") {
+            SectionCard("睡眠の質の推移", shape = groupShape(2, 6)) {
                 val quality = nights.filter { it.quality != null && it.day >= today.minusDays(29) }
                     .groupBy { it.day }.toSortedMap()
                     .map { (day, list) -> ChartPoint(bucketLabel(day, Bucket.DAY), list.map { it.quality!! }.average()) }
                 LineChart(quality, yLabel = { Format.oneDecimal(it) + " / 5" })
             }
 
-            SectionCard("就寝と起床の時刻のばらつき") {
+            SectionCard("就寝と起床の時刻のばらつき", shape = groupShape(3, 6)) {
                 val recent = nights.sortedBy { it.day }.takeLast(30)
                 ConsistencyChart(recent)
                 val bedSpread = SleepCalc.spreadMinutes(recent.map { SleepCalc.bedAxis(it.bedMinuteOfDay) })
@@ -126,7 +142,7 @@ fun SleepStatsScreen(onBack: () -> Unit) {
                 )
             }
 
-            SectionCard("カレンダー") {
+            SectionCard("カレンダー", shape = groupShape(4, 6)) {
                 MonthSwitcher(month, { month = it })
                 val byDay = remember(daily) { daily.associate { it.day to it.value } }
                 // 目標の 75% と 100% で 3 段階に分ける
@@ -153,7 +169,7 @@ fun SleepStatsScreen(onBack: () -> Unit) {
                 Text("色が濃いほど長く眠った日。◎ は目標に届いた日。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
-            SectionCard("傾向") {
+            SectionCard("傾向", shape = groupShape(5, 6)) {
                 InsightList(InsightEngine(Provisional.SLEEP_INSIGHT_MIN_SAMPLES).run(SleepCalc.insightRules(nights)))
             }
         }
@@ -206,24 +222,24 @@ fun SleepSettingsScreen(onBack: () -> Unit) {
 
     ScreenScaffold(title = "睡眠の設定", onBack = onBack) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(GroupGap),
         ) {
-            SectionCard("目標の睡眠時間") {
+            SectionCard("目標の睡眠時間", shape = groupShape(0, 3)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(Format.duration(settings.targetSleepMinutes), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    OutlinedButton(
+                    Text(Format.duration(settings.targetSleepMinutes), style = MaterialTheme.typography.headlineSmallEmphasized, modifier = Modifier.weight(1f))
+                    FilledTonalButton(
                         enabled = settings.targetSleepMinutes > 60,
                         onClick = { put(settings.copy(targetSleepMinutes = settings.targetSleepMinutes - 15)) },
                     ) { Text("−15 分") }
-                    OutlinedButton(
+                    FilledTonalButton(
                         enabled = settings.targetSleepMinutes < 720,
                         onClick = { put(settings.copy(targetSleepMinutes = settings.targetSleepMinutes + 15)) },
                     ) { Text("＋15 分") }
                 }
             }
 
-            SectionCard("就寝のリマインダ") {
+            SectionCard("就寝のリマインダ", shape = groupShape(1, 3)) {
                 SwitchRow(
                     title = "決めた時刻に「そろそろ寝る時間です」と知らせる",
                     subtitle = "もう就寝を記録してある時(進行中の睡眠がある時)は鳴らしません。",
@@ -240,7 +256,7 @@ fun SleepSettingsScreen(onBack: () -> Unit) {
                 }
             }
 
-            SectionCard("起床の後の記録の促し") {
+            SectionCard("起床の後の記録の促し", shape = groupShape(2, 3)) {
                 SwitchRow(
                     title = "決めた時刻に、睡眠の記録を促す",
                     subtitle = "1 日 1 回だけ知らせます。その日の睡眠をもう記録してあれば鳴らしません。",
@@ -257,11 +273,15 @@ fun SleepSettingsScreen(onBack: () -> Unit) {
                 }
             }
 
-            NotificationDeniedHint(reminderOn = settings.bedtimeReminderEnabled || settings.wakeRecordPromptEnabled)
+            NotificationDeniedHint(
+                reminderOn = settings.bedtimeReminderEnabled || settings.wakeRecordPromptEnabled,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+            )
             Text(
                 "この記録は、睡眠の状態を診断する物ではありません。眠りに不安がある時は、医療の専門家に相談してください。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
             )
         }
     }

@@ -1,23 +1,34 @@
 // 習慣ごとのカレンダー(月・年)と記録の画面、全体の統計の画面(達成率、連続、曜日ごと、月の推移、傾向、バッジ)。
 // バッジは自分の中だけの物で、共有や順位は無い。
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.takosasidev.dailymeter.modules.habit
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -29,11 +40,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.takosasidev.dailymeter.core.Format
@@ -51,8 +64,13 @@ import io.github.takosasidev.dailymeter.platform.db.AppSettingsEntity
 import io.github.takosasidev.dailymeter.platform.settings.Clock
 import io.github.takosasidev.dailymeter.platform.settings.SettingsRepo
 import io.github.takosasidev.dailymeter.ui.common.ChartPoint
-import io.github.takosasidev.dailymeter.ui.common.ChoiceChips
+import io.github.takosasidev.dailymeter.ui.common.GroupGap
 import io.github.takosasidev.dailymeter.ui.common.HeatCell
+import io.github.takosasidev.dailymeter.ui.common.MeterBar
+import io.github.takosasidev.dailymeter.ui.common.Segmented
+import io.github.takosasidev.dailymeter.ui.common.StatTile
+import io.github.takosasidev.dailymeter.ui.common.groupShape
+import io.github.takosasidev.dailymeter.ui.theme.accentTones
 import io.github.takosasidev.dailymeter.ui.common.InsightList
 import io.github.takosasidev.dailymeter.ui.common.LineChart
 import io.github.takosasidev.dailymeter.ui.common.MonthHeatmap
@@ -104,11 +122,13 @@ fun HabitDetailScreen(habitId: Long, onEdit: () -> Unit, onBack: () -> Unit) {
         if (view == null) return@ScreenScaffold
         val accent = Color(view.habit.colorArgb)
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(GroupGap),
         ) {
-            SectionCard("カレンダー") {
-                ChoiceChips(listOf(false to "月", true to "年"), yearMode, { yearMode = it })
+            val badges = achievements.filter { it.habitId == habitId }
+            val cards = if (badges.isNotEmpty()) 3 else 2
+            SectionCard("カレンダー", shape = groupShape(0, cards)) {
+                Segmented(listOf(false to "月", true to "年"), yearMode, { yearMode = it })
                 if (yearMode) {
                     YearGrid(view, today, accent)
                     Text("左が 1 年前、右が今週。色が濃いほど達成に近い日。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -178,19 +198,27 @@ fun HabitDetailScreen(habitId: Long, onEdit: () -> Unit, onBack: () -> Unit) {
                 }
             }
 
-            SectionCard("この習慣の統計") {
+            SectionCard("この習慣の統計", shape = groupShape(1, cards)) {
                 val rate = HabitRule.rate(view.def, today.minusDays(29), today, today, view.entries, week)
-                Text("連続: ${view.streak(today, week)} 日(最長 ${HabitRule.longestStreak(view.def, today, view.entries, week)} 日)", style = MaterialTheme.typography.titleMedium)
-                Text("この 30 日の達成率: ${rate?.let { Format.percent(it) } ?: "対象の日がまだありません"}")
+                // 2 枚の高さをそろえる
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatTile(
+                        "連続", "${view.streak(today, week)} 日", Modifier.weight(1f).fillMaxHeight(),
+                        "最長 ${HabitRule.longestStreak(view.def, today, view.entries, week)} 日",
+                    )
+                    StatTile(
+                        "この 30 日の達成率", rate?.let { Format.percent(it) } ?: "—", Modifier.weight(1f).fillMaxHeight(),
+                        if (rate == null) "対象の日がまだありません" else null,
+                    )
+                }
                 if (view.habit.streakFreezeAllowedPerMonth > 0) {
                     Text("今月のフリーズ: ${HabitRule.freezesUsed(view.entries, YearMonth.from(today))} / ${view.habit.streakFreezeAllowedPerMonth} 回")
                 }
                 WeekdayBars(HabitRule.weekdayRates(view.def, today.minusDays(55), today, today, view.entries, week), accent)
             }
 
-            val badges = achievements.filter { it.habitId == habitId }
             if (badges.isNotEmpty()) {
-                SectionCard("バッジ") { badges.forEach { Text(badgeLabel(it, null)) } }
+                SectionCard("バッジ", shape = groupShape(2, cards)) { badges.forEach { BadgeRow(badgeLabel(it, null)) } }
             }
         }
     }
@@ -230,16 +258,30 @@ private fun badgeLabel(badge: AchievementEntity, habitName: String?): String {
     return "$days 日連続" + (habitName?.let { "・$it" } ?: "") + "($date)"
 }
 
+/** バッジの 1 行。頭に勲章の印を置く。 */
+@Composable
+private fun BadgeRow(text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.tertiaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(18.dp))
+        }
+        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 12.dp))
+    }
+}
+
 /** 曜日ごとの達成率を、横の棒と数字で出す(色だけに頼らない)。 */
 @Composable
 private fun WeekdayBars(rates: Map<DayOfWeek, Double?>, color: Color) {
-    Text("曜日ごとの達成率(直近 8 週間)", style = MaterialTheme.typography.labelLarge)
+    Text("曜日ごとの達成率(直近 8 週間)", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
     DayOfWeek.entries.forEach { day ->
         val rate = rates[day]
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(Frequency.WEEKDAY_LABELS[day.value - 1], modifier = Modifier.width(24.dp))
-            LinearProgressIndicator(progress = { (rate ?: 0.0).toFloat() }, modifier = Modifier.weight(1f), color = color)
-            Text(rate?.let { Format.percent(it) } ?: "—", modifier = Modifier.width(64.dp), style = MaterialTheme.typography.bodySmall)
+            Text(Frequency.WEEKDAY_LABELS[day.value - 1], modifier = Modifier.width(24.dp), style = MaterialTheme.typography.labelLarge)
+            MeterBar((rate ?: 0.0).toFloat(), Modifier.weight(1f), color = color)
+            Text(rate?.let { Format.percent(it) } ?: "—", modifier = Modifier.width(56.dp), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -247,7 +289,7 @@ private fun WeekdayBars(rates: Map<DayOfWeek, Double?>, color: Color) {
 /** 直近の 53 週を、週を列・曜日を行にして並べた図(年の表示)。 */
 @Composable
 private fun YearGrid(view: HabitView, today: LocalDate, accent: Color) {
-    val empty = MaterialTheme.colorScheme.surfaceVariant
+    val empty = MaterialTheme.colorScheme.surfaceContainerLowest
     // 列の先頭は月曜に固定する(図の形を保つため。週の始まりの設定とは別)
     val lastColumnStart = WeekRule(DayOfWeek.MONDAY).weekStart(today)
     Canvas(Modifier.fillMaxWidth().aspectRatio(53f / 7f)) {
@@ -287,8 +329,8 @@ fun HabitStatsScreen(onBack: () -> Unit) {
 
     ScreenScaffold(title = "習慣の統計", onBack = onBack) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(GroupGap),
         ) {
             // 直近 8 週間の、曜日ごとの(達成, 未達)の数。全部の習慣を足す
             val weekdayCounts = remember(views, week) {
@@ -299,13 +341,14 @@ fun HabitStatsScreen(onBack: () -> Unit) {
                 }
             }
 
-            SectionCard("全部の習慣") {
+            SectionCard("全部の習慣", shape = groupShape(0, 5)) {
                 val recent = views.flatMap { HabitRule.marks(it.def, today.minusDays(29), today, today, it.entries, week) }.map { it.second }
                 val done = recent.count { it == DayMark.DONE }
                 val missed = recent.count { it == DayMark.MISSED }
+                Text("この 30 日の達成率", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
-                    "この 30 日の達成率: " + if (done + missed == 0) "対象の日がまだありません" else Format.percent(done.toDouble() / (done + missed)),
-                    style = MaterialTheme.typography.titleMedium,
+                    if (done + missed == 0) "対象の日がまだありません" else Format.percent(done.toDouble() / (done + missed)),
+                    style = if (done + missed == 0) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.displaySmallEmphasized,
                 )
                 WeekdayBars(
                     weekdayCounts.mapValues { (_, c) -> if (c.first + c.second == 0) null else c.first.toDouble() / (c.first + c.second) },
@@ -313,7 +356,7 @@ fun HabitStatsScreen(onBack: () -> Unit) {
                 )
             }
 
-            SectionCard("月ごとの達成の回数") {
+            SectionCard("月ごとの達成の回数", shape = groupShape(1, 5)) {
                 val doneDays = views.flatMap { v -> v.entries.filter { (day, _) -> v.isDone(day) }.keys.map { DayValue(it, 1.0) } }
                 val from = today.minusMonths(5).withDayOfMonth(1)
                 LineChart(
@@ -322,28 +365,41 @@ fun HabitStatsScreen(onBack: () -> Unit) {
                 )
             }
 
-            SectionCard("習慣ごと") {
+            SectionCard("習慣ごと", shape = groupShape(2, 5)) {
                 if (views.isEmpty()) Text("習慣はまだありません。")
                 views.forEach { v ->
                     val rate = HabitRule.rate(v.def, today.minusDays(29), today, today, v.entries, week)
-                    Text(v.habit.name + if (v.habit.isArchived) "(アーカイブ)" else "", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "達成率 ${rate?.let { Format.percent(it) } ?: "—"}・連続 ${v.streak(today, week)} 日・最長 ${HabitRule.longestStreak(v.def, today, v.entries, week)} 日",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    val (tile, mark) = accentTones(Color(v.habit.colorArgb))
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
+                        Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(tile), contentAlignment = Alignment.Center) {
+                            Icon(habitIcon(v.habit.iconKey), contentDescription = null, tint = mark, modifier = Modifier.size(20.dp))
+                        }
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(
+                                v.habit.name + if (v.habit.isArchived) "(アーカイブ)" else "",
+                                style = MaterialTheme.typography.titleSmallEmphasized,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                "達成率 ${rate?.let { Format.percent(it) } ?: "—"}・連続 ${v.streak(today, week)} 日・最長 ${HabitRule.longestStreak(v.def, today, v.entries, week)} 日",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
 
-            SectionCard("傾向") {
+            SectionCard("傾向", shape = groupShape(3, 5)) {
                 InsightList(InsightEngine(Provisional.HABIT_INSIGHT_MIN_SAMPLES).run(HabitRule.insightRules(weekdayCounts)))
             }
 
-            SectionCard("バッジ") {
+            SectionCard("バッジ", shape = groupShape(4, 5)) {
                 if (achievements.isEmpty()) {
                     Text("7 日・30 日・100 日・365 日の連続に届くと、ここにバッジが並びます。", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                achievements.forEach { badge -> Text(badgeLabel(badge, habits.find { it.id == badge.habitId }?.name)) }
+                achievements.forEach { badge -> BadgeRow(badgeLabel(badge, habits.find { it.id == badge.habitId }?.name)) }
             }
         }
     }

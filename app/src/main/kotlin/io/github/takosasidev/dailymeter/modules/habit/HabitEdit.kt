@@ -1,5 +1,7 @@
 // 習慣を作る・直す画面と、習慣の管理の画面(並び替え、アーカイブ、カテゴリ、達成の演出の設定)。
 // 習慣を消す時は、何日分の記録とバッジが消えるかを確認の文に出す。
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.takosasidev.dailymeter.modules.habit
 
 import androidx.compose.foundation.background
@@ -17,18 +19,26 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,6 +66,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.takosasidev.dailymeter.core.Format
@@ -68,7 +79,11 @@ import io.github.takosasidev.dailymeter.platform.settings.Clock
 import io.github.takosasidev.dailymeter.platform.settings.appScope
 import io.github.takosasidev.dailymeter.ui.common.ChoiceChips
 import io.github.takosasidev.dailymeter.ui.common.ConfirmDialog
+import io.github.takosasidev.dailymeter.ui.common.GroupGap
 import io.github.takosasidev.dailymeter.ui.common.ScreenScaffold
+import io.github.takosasidev.dailymeter.ui.common.Segmented
+import io.github.takosasidev.dailymeter.ui.common.groupShape
+import io.github.takosasidev.dailymeter.ui.theme.accentTones
 import io.github.takosasidev.dailymeter.ui.common.SectionCard
 import io.github.takosasidev.dailymeter.ui.common.SwitchRow
 import io.github.takosasidev.dailymeter.ui.common.TimeField
@@ -158,10 +173,13 @@ private fun HabitEditForm(initial: HabitEntity?, modifier: Modifier, onDone: () 
     }
 
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        OutlinedTextField(name, { name = it }, label = { Text("名前") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            name, { name = it }, label = { Text("名前") }, singleLine = true,
+            shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(),
+        )
 
         SectionCard("アイコンと色") {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -169,7 +187,7 @@ private fun HabitEditForm(initial: HabitEntity?, modifier: Modifier, onDone: () 
                     FilterChip(
                         selected = key == iconKey,
                         onClick = { iconKey = key },
-                        label = { Icon(icon, contentDescription = key) },
+                        label = { Icon(icon, contentDescription = HabitIconLabels[key] ?: key) },
                     )
                 }
             }
@@ -221,14 +239,17 @@ private fun HabitEditForm(initial: HabitEntity?, modifier: Modifier, onDone: () 
         }
 
         SectionCard("目標") {
-            ChoiceChips(listOf(false to "チェックだけ", true to "数字の目標"), numeric, { numeric = it })
+            Segmented(listOf(false to "チェックだけ", true to "数字の目標"), numeric, { numeric = it })
             if (numeric) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
-                        target, { target = it }, label = { Text("1 日の目標") }, singleLine = true,
+                        target, { target = it }, label = { Text("1 日の目標") }, singleLine = true, shape = RoundedCornerShape(16.dp),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f),
                     )
-                    OutlinedTextField(unit, { unit = it }, label = { Text("単位(L、km など)") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(
+                        unit, { unit = it }, label = { Text("単位(L、km など)") }, singleLine = true,
+                        shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f),
+                    )
                 }
                 Text("何回かに分けて入れた数字を足して、合計が目標以上になった日を達成にします。", style = MaterialTheme.typography.bodySmall)
             }
@@ -269,9 +290,13 @@ private fun HabitEditForm(initial: HabitEntity?, modifier: Modifier, onDone: () 
         }
 
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Button(onClick = { save() }, modifier = Modifier.fillMaxWidth()) { Text("保存") }
+        Button(
+            onClick = { save() },
+            shapes = ButtonDefaults.shapes(),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        ) { Text("保存", style = MaterialTheme.typography.titleMedium) }
         if (initial != null) {
-            TextButton(onClick = {
+            TextButton(modifier = Modifier.align(Alignment.CenterHorizontally), onClick = {
                 scope.launch {
                     val dao = HabitStore.dao(context)
                     val days = dao.checkInsOf(initial.id).size
@@ -303,9 +328,13 @@ private fun HabitEditForm(initial: HabitEntity?, modifier: Modifier, onDone: () 
 @Composable
 private fun Counter(prefix: String, value: Int, suffix: String, range: IntRange, onChange: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("$prefix $value $suffix".trim(), modifier = Modifier.weight(1f))
-        OutlinedButton(enabled = value > range.first, onClick = { onChange(value - 1) }) { Text("−") }
-        OutlinedButton(enabled = value < range.last, onClick = { onChange(value + 1) }) { Text("＋") }
+        Text("$prefix $value $suffix".trim(), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        FilledTonalIconButton(enabled = value > range.first, onClick = { onChange(value - 1) }, shapes = IconButtonDefaults.shapes()) {
+            Icon(Icons.Filled.Remove, contentDescription = "減らす")
+        }
+        FilledTonalIconButton(enabled = value < range.last, onClick = { onChange(value + 1) }, shapes = IconButtonDefaults.shapes()) {
+            Icon(Icons.Filled.Add, contentDescription = "増やす")
+        }
     }
 }
 
@@ -343,11 +372,11 @@ fun HabitManageScreen(onEdit: (Long) -> Unit, onBack: () -> Unit) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(GroupGap),
         ) {
             item(key = "settings") {
-                SectionCard("達成の演出") {
+                SectionCard("達成の演出", shape = groupShape(0, 2)) {
                     SwitchRow(
                         title = "達成した時の軽い振動と、節目の紙吹雪",
                         checked = stored?.celebrationEnabled ?: true,
@@ -356,7 +385,7 @@ fun HabitManageScreen(onEdit: (Long) -> Unit, onBack: () -> Unit) {
                 }
             }
             item(key = "categories") {
-                SectionCard("カテゴリ") {
+                SectionCard("カテゴリ", shape = groupShape(1, 2)) {
                     categories.forEach { category ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(category.name, modifier = Modifier.weight(1f))
@@ -365,8 +394,11 @@ fun HabitManageScreen(onEdit: (Long) -> Unit, onBack: () -> Unit) {
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(newCategory, { newCategory = it }, label = { Text("新しいカテゴリ") }, singleLine = true, modifier = Modifier.weight(1f))
-                        OutlinedButton(
+                        OutlinedTextField(
+                            newCategory, { newCategory = it }, label = { Text("新しいカテゴリ") }, singleLine = true,
+                            shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f),
+                        )
+                        FilledTonalButton(
                             enabled = newCategory.isNotBlank(),
                             onClick = {
                                 val category = HabitCategoryEntity(name = newCategory.trim(), sortOrder = categories.size)
@@ -378,8 +410,8 @@ fun HabitManageScreen(onEdit: (Long) -> Unit, onBack: () -> Unit) {
                 }
             }
             item(key = "header") {
-                Column {
-                    Text("習慣の並び順", style = MaterialTheme.typography.titleMedium)
+                Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 20.dp, bottom = 6.dp)) {
+                    Text("習慣の並び順", style = MaterialTheme.typography.titleSmallEmphasized, color = MaterialTheme.colorScheme.primary)
                     Text(
                         "右の持ち手をドラッグして並び替えます。変更はその場で保存されます。",
                         style = MaterialTheme.typography.bodySmall,
@@ -388,16 +420,25 @@ fun HabitManageScreen(onEdit: (Long) -> Unit, onBack: () -> Unit) {
                     SwitchRow("アーカイブした習慣も表示する", checked = showArchived, onChange = { showArchived = it })
                 }
             }
-            items(order, key = { it.id }) { habit ->
+            itemsIndexed(order, key = { _, it -> it.id }) { index, habit ->
                 ReorderableItem(reorderState, key = habit.id) { isDragging ->
-                    Surface(shape = MaterialTheme.shapes.medium, tonalElevation = if (isDragging) 8.dp else 1.dp) {
+                    Surface(
+                        shape = groupShape(index, order.size),
+                        color = if (isDragging) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shadowElevation = if (isDragging) 6.dp else 0.dp,
+                    ) {
                         Row(
-                            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 12.dp),
+                            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 14.dp, end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(habitIcon(habit.iconKey), contentDescription = null, tint = Color(habit.colorArgb))
+                            val (tile, mark) = accentTones(Color(habit.colorArgb))
+                            Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(tile), contentAlignment = Alignment.Center) {
+                                Icon(habitIcon(habit.iconKey), contentDescription = null, tint = mark, modifier = Modifier.size(20.dp))
+                            }
                             Text(
                                 habit.name + if (habit.isArchived) "(アーカイブ)" else "",
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                             )
                             TextButton(onClick = {

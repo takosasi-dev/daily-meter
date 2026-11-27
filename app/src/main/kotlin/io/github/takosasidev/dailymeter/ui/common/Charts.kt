@@ -4,6 +4,7 @@ package io.github.takosasidev.dailymeter.ui.common
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +28,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -86,12 +91,19 @@ fun MonthHeatmap(
                     } else {
                         val cell = cellOf(day)
                         val future = day.isAfter(today)
+                        val shape = RoundedCornerShape(10.dp)
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .aspectRatio(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(cell.color ?: MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (future) 0.25f else 0.6f))
+                                .clip(shape)
+                                .background(
+                                    if (future) MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.5f)
+                                    else MaterialTheme.colorScheme.surfaceContainerLowest,
+                                )
+                                .background(cell.color ?: Color.Transparent)
+                                // 今日の枠。色の上に重ねても見えるよう、線で囲む
+                                .then(if (day == today) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
                                 .clickable(enabled = !future) { onClick(day) },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -138,21 +150,39 @@ fun LineChart(points: List<ChartPoint>, yLabel: (Double) -> String, modifier: Mo
     }
     val max = points.maxOf { it.value }.coerceAtLeast(1e-9)
     val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val dotFill = MaterialTheme.colorScheme.surfaceContainerHighest
     Column(modifier) {
-        Text("最大 ${yLabel(max)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Canvas(Modifier.fillMaxWidth().height(140.dp).padding(vertical = 4.dp)) {
+        Text("最大 ${yLabel(max)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Canvas(Modifier.fillMaxWidth().height(150.dp).padding(vertical = 8.dp, horizontal = 6.dp)) {
             val w = size.width
             val h = size.height
-            drawLine(gridColor, Offset(0f, h), Offset(w, h), strokeWidth = 2f)
-            drawLine(gridColor, Offset(0f, 0f), Offset(w, 0f), strokeWidth = 1f)
+            // 横の目盛りは 4 等分の点線。0 の線だけ実線
+            (0..3).forEach { i ->
+                val y = h * i / 4
+                drawLine(gridColor, Offset(0f, y), Offset(w, y), strokeWidth = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
+            }
+            drawLine(gridColor, Offset(0f, h), Offset(w, h), strokeWidth = 3f)
             fun at(i: Int): Offset {
                 val x = if (points.size == 1) w / 2 else w * i / (points.size - 1)
                 return Offset(x, h - (points[i].value / max).toFloat() * h)
             }
             val path = Path()
             points.indices.forEach { i -> if (i == 0) path.moveTo(at(i).x, at(i).y) else path.lineTo(at(i).x, at(i).y) }
-            drawPath(path, lineColor, style = Stroke(width = 4f))
-            points.indices.forEach { i -> drawCircle(lineColor, radius = 5f, center = at(i)) }
+            // 線の下を薄く塗って、量の多い所を面で見せる
+            if (points.size > 1) {
+                val area = Path().apply {
+                    addPath(path)
+                    lineTo(at(points.lastIndex).x, h)
+                    lineTo(at(0).x, h)
+                    close()
+                }
+                drawPath(area, Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.28f), lineColor.copy(alpha = 0.02f))))
+            }
+            drawPath(path, lineColor, style = Stroke(width = 6f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            points.indices.forEach { i ->
+                drawCircle(lineColor, radius = 8f, center = at(i))
+                drawCircle(dotFill, radius = 4f, center = at(i))
+            }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(points.first().label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

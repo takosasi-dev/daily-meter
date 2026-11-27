@@ -1,5 +1,7 @@
 // バックアップの画面: 書き出し、読み込み(確認 → 置き換え → 1 回だけ元に戻せる)、自動のバックアップの設定(FR-13〜17)。
 // 違うパスワード・新しい版・別のアプリの zip は、今の記録に触れる前に止まる。
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.takosasidev.dailymeter.ui.settings
 
 import android.net.Uri
@@ -12,10 +14,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -46,7 +56,9 @@ import io.github.takosasidev.dailymeter.platform.settings.Clock
 import io.github.takosasidev.dailymeter.platform.settings.SettingsRepo
 import io.github.takosasidev.dailymeter.platform.settings.appScope
 import io.github.takosasidev.dailymeter.ui.common.ConfirmDialog
+import io.github.takosasidev.dailymeter.ui.common.GroupGap
 import io.github.takosasidev.dailymeter.ui.common.ScreenScaffold
+import io.github.takosasidev.dailymeter.ui.common.groupShape
 import io.github.takosasidev.dailymeter.ui.common.SectionCard
 import io.github.takosasidev.dailymeter.ui.common.SwitchRow
 import kotlinx.coroutines.launch
@@ -131,8 +143,8 @@ fun BackupScreen(settings: AppSettingsEntity, onBack: () -> Unit) {
 
     ScreenScaffold(title = "バックアップ", onBack = onBack) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(GroupGap),
         ) {
             message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
             if (needRestart) {
@@ -140,7 +152,7 @@ fun BackupScreen(settings: AppSettingsEntity, onBack: () -> Unit) {
                 Button(onClick = { BackupManager.restartApp(context) }) { Text("アプリを開き直す") }
             }
 
-            SectionCard("書き出す") {
+            SectionCard("書き出す", shape = groupShape(0, 3)) {
                 Text(
                     "睡眠・飲酒・習慣の全部の記録と設定を、1 つの zip にまとめます。",
                     style = MaterialTheme.typography.bodySmall,
@@ -151,6 +163,7 @@ fun BackupScreen(settings: AppSettingsEntity, onBack: () -> Unit) {
                     onValueChange = { exportPassword = it },
                     label = { Text("パスワード(空なら暗号化しない)") },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
@@ -168,7 +181,7 @@ fun BackupScreen(settings: AppSettingsEntity, onBack: () -> Unit) {
                 ) { Text("保存先を選んで書き出す") }
             }
 
-            SectionCard("読み込む") {
+            SectionCard("読み込む", shape = groupShape(1, 3)) {
                 Text(
                     "今の記録は、バックアップの中身で全部置き換わります。置き換える前に今の記録を退避するので、" +
                         "直後なら 1 回だけ元に戻せます。",
@@ -208,7 +221,7 @@ fun BackupScreen(settings: AppSettingsEntity, onBack: () -> Unit) {
                 }
             }
 
-            SectionCard("自動のバックアップ") {
+            SectionCard("自動のバックアップ", shape = groupShape(2, 3)) {
                 SwitchRow(
                     title = "アプリを開いた時に自動で取る",
                     subtitle = "前回から決めた日数がたっていれば、開いた時に 1 回だけ取ります。パスワードは付きません。",
@@ -270,7 +283,13 @@ fun BackupScreen(settings: AppSettingsEntity, onBack: () -> Unit) {
     confirm?.let { manifest ->
         ConfirmDialog(
             title = "今の記録を置き換えますか",
-            text = "バックアップの日時: ${manifest.createdAt}\n" +
+            // manifest の日時は UTC の ISO の文字。端末の時刻に直して見せる(読めない形ならそのまま出す)
+            text = "バックアップの日時: ${
+                runCatching {
+                    java.time.format.DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm")
+                        .format(Instant.parse(manifest.createdAt).atZone(java.time.ZoneId.systemDefault()))
+                }.getOrDefault(manifest.createdAt)
+            }\n" +
                 "作ったアプリの版: ${manifest.appVersion}(データの形式 v${manifest.schemaVersion})\n" +
                 "有効だったモジュール: ${manifest.modules.joinToString("、").ifEmpty { "なし" }}\n\n" +
                 "今の記録は全部、このバックアップの中身に置き換わります。置き換えた後、アプリを開き直します。",
@@ -301,8 +320,13 @@ fun BackupScreen(settings: AppSettingsEntity, onBack: () -> Unit) {
 @Composable
 private fun Stepper(label: String, value: Int, unit: String, range: IntRange, onChange: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("$label: $value $unit", modifier = Modifier.weight(1f))
-        OutlinedButton(enabled = value > range.first, onClick = { onChange(value - 1) }) { Text("−") }
-        OutlinedButton(enabled = value < range.last, onClick = { onChange(value + 1) }) { Text("＋") }
+        Text("$label: $value $unit", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        // 押したときに形が変わる丸いボタン(大きさは M3 の既定。タップの領域は 48dp を保つ)
+        FilledTonalIconButton(enabled = value > range.first, onClick = { onChange(value - 1) }, shapes = IconButtonDefaults.shapes()) {
+            Icon(Icons.Filled.Remove, contentDescription = "$label を減らす")
+        }
+        FilledTonalIconButton(enabled = value < range.last, onClick = { onChange(value + 1) }, shapes = IconButtonDefaults.shapes()) {
+            Icon(Icons.Filled.Add, contentDescription = "$label を増やす")
+        }
     }
 }

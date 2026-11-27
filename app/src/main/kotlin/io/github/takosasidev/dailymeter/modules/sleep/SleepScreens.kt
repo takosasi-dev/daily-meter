@@ -1,30 +1,43 @@
 // 睡眠の入口の画面(今すぐ就寝・起床を記録、一覧、絞り込み)と、記録の編集の画面。
 // 演出は控えめにする(記録できた時の軽い振動だけ。就寝の前後に強い刺激を出さない)。
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.takosasidev.dailymeter.modules.sleep
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -41,7 +54,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
@@ -55,7 +72,12 @@ import io.github.takosasidev.dailymeter.ui.common.ChoiceChips
 import io.github.takosasidev.dailymeter.ui.common.ConfirmDialog
 import io.github.takosasidev.dailymeter.ui.common.DateField
 import io.github.takosasidev.dailymeter.ui.common.EmptyState
+import io.github.takosasidev.dailymeter.ui.common.GroupGap
+import io.github.takosasidev.dailymeter.ui.common.MenuChip
+import io.github.takosasidev.dailymeter.ui.common.MeterBar
 import io.github.takosasidev.dailymeter.ui.common.ScreenScaffold
+import io.github.takosasidev.dailymeter.ui.common.Segmented
+import io.github.takosasidev.dailymeter.ui.common.groupShape
 import io.github.takosasidev.dailymeter.ui.common.SectionCard
 import io.github.takosasidev.dailymeter.ui.common.SwitchRow
 import io.github.takosasidev.dailymeter.ui.common.TimeField
@@ -155,78 +177,146 @@ fun SleepHomeScreen(onEdit: (Long) -> Unit, onStats: () -> Unit, onSettings: () 
             IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = "睡眠の設定") }
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { onEdit(0L) }) { Icon(Icons.Filled.Add, contentDescription = "時刻を入れて記録する") }
+            ExtendedFloatingActionButton(
+                onClick = { onEdit(0L) },
+                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                text = { Text("時刻を入れて記録") },
+            )
         },
     ) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(GroupGap),
         ) {
             item {
-                SectionCard(null) {
-                    if (ongoing == null) {
-                        Button(onClick = { bedNow() }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("今すぐ就寝") }
-                    } else {
-                        Text("${stamp(ongoing.bedTime, zone)} に就寝(進行中)", style = MaterialTheme.typography.titleMedium)
-                        Button(onClick = { wakeNow() }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("起床を記録") }
-                        TextButton(onClick = { onEdit(ongoing.id) }) { Text("時刻を手で直す") }
+                // 今すぐの操作は、色の付いた板で目立たせる
+                Card(
+                    shape = groupShape(0, 2),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (ongoing == null) {
+                            Button(
+                                onClick = { bedNow() },
+                                shapes = ButtonDefaults.shapes(),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                            ) {
+                                Icon(Icons.Filled.Bedtime, contentDescription = null)
+                                Text("今すぐ就寝", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 10.dp))
+                            }
+                        } else {
+                            Text(
+                                "${stamp(ongoing.bedTime, zone)} に就寝(進行中)",
+                                style = MaterialTheme.typography.titleMediumEmphasized,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            Button(
+                                onClick = { wakeNow() },
+                                shapes = ButtonDefaults.shapes(),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                            ) {
+                                Icon(Icons.Filled.WbSunny, contentDescription = null)
+                                Text("起床を記録", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 10.dp))
+                            }
+                            TextButton(onClick = { onEdit(ongoing.id) }) { Text("時刻を手で直す") }
+                        }
+                        notice?.let { Text(it, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium) }
                     }
-                    notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                 }
             }
             item {
-                SectionCard("今日と今週") {
+                SectionCard("今日と今週", shape = groupShape(1, 2)) {
                     val todayMinutes = nights.filter { it.day == today }.sumOf { it.durationMinutes }
-                    if (todayMinutes > 0) {
-                        Text("昨夜の睡眠: ${Format.duration(todayMinutes)}", style = MaterialTheme.typography.headlineSmall)
-                        Text("目標(${Format.duration(target)})に対して ${Format.percent(SleepCalc.achievementRatio(todayMinutes, target))}")
+                    // 0 分の記録(就寝してすぐ起床)も「記録あり」として出す。長さで見ると「まだありません」と食い違う
+                    if (nights.any { it.day == today }) {
+                        val ratio = SleepCalc.achievementRatio(todayMinutes, target)
+                        Text("昨夜の睡眠", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(Format.duration(todayMinutes), style = MaterialTheme.typography.displaySmallEmphasized)
+                        MeterBar(ratio.toFloat())
+                        Text(
+                            "目標(${Format.duration(target)})に対して ${Format.percent(ratio)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     } else {
                         Text("今日の分の記録は、まだありません。")
                     }
                     val weekAverage = SleepCalc.weekAverageMinutes(nights, today, app.week)
-                    Text("今週の平均: ${weekAverage?.let { Format.duration(it.toInt()) } ?: "記録なし"}")
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("今週の平均", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text(weekAverage?.let { Format.duration(it.toInt()) } ?: "記録なし", style = MaterialTheme.typography.titleMediumEmphasized)
+                    }
                 }
             }
             if (records.isEmpty()) {
                 item { EmptyState(Icons.Filled.Bedtime, "睡眠の記録はまだありません", "寝る時に「今すぐ就寝」を押すか、右下の ＋ から時刻を入れて記録します。") }
             } else {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        ChoiceChips(listOf(0 to "全部の期間", 7 to "7 日", 30 to "30 日", 90 to "90 日"), period, { period = it })
-                        ChoiceChips(listOf("ALL" to "長さを問わない", "LONG" to "6 時間以上", "SHORT" to "6 時間未満"), length, { length = it })
-                        ChoiceChips(listOf(0 to "質を問わない", 3 to "質 3 以上", 4 to "質 4 以上"), minQuality, { minQuality = it })
-                        ChoiceChips(listOf("NEW" to "新しい順", "LONGEST" to "長い順", "SHORTEST" to "短い順"), sort, { sort = it })
+                    // 絞り込みの条件は 1 行の札にまとめる(押すと選択肢が開く)
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 6.dp).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MenuChip(listOf(0 to "全部の期間", 7 to "7 日", 30 to "30 日", 90 to "90 日"), period, { period = it })
+                        MenuChip(listOf("ALL" to "長さを問わない", "LONG" to "6 時間以上", "SHORT" to "6 時間未満"), length, { length = it })
+                        MenuChip(listOf(0 to "質を問わない", 3 to "質 3 以上", 4 to "質 4 以上"), minQuality, { minQuality = it })
+                        MenuChip(listOf("NEW" to "新しい順", "LONGEST" to "長い順", "SHORTEST" to "短い順"), sort, { sort = it })
                     }
                 }
-                if (shown.isEmpty()) item { Text("この条件に合う記録はありません。") }
-                items(shown, key = { it.id }) { record -> SleepRow(record, zone, onClick = { onEdit(record.id) }) }
+                if (shown.isEmpty()) item { Text("この条件に合う記録はありません。", modifier = Modifier.padding(16.dp)) }
+                itemsIndexed(shown, key = { _, it -> it.id }) { index, record ->
+                    SleepRow(record, zone, groupShape(index, shown.size), onClick = { onEdit(record.id) })
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SleepRow(record: SleepRecordEntity, zone: ZoneId, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Column(Modifier.padding(12.dp)) {
-            val kind = if (record.sleepType == SLEEP_NAP) "昼寝" else "本睡眠"
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (record.durationMinutes != null) Format.duration(record.durationMinutes) else "進行中",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
+private fun SleepRow(record: SleepRecordEntity, zone: ZoneId, shape: Shape, onClick: () -> Unit) {
+    val nap = record.sleepType == SLEEP_NAP
+    Card(onClick = onClick, shape = shape, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(
+                    if (nap) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+                ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (nap) Icons.Filled.WbSunny else Icons.Filled.Bedtime,
+                    contentDescription = null,
+                    tint = if (nap) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(22.dp),
                 )
-                Text(kind + (record.qualityRating?.let { "・質 $it/5" } ?: ""), style = MaterialTheme.typography.labelLarge)
             }
-            Text(
-                stamp(record.bedTime, zone) + " 〜 " + (record.wakeTime?.let { stamp(it, zone) } ?: "(まだ起きていません)"),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            val tags = record.tags()
-            if (tags.isNotEmpty()) Text(tags.joinToString("・"), style = MaterialTheme.typography.bodySmall)
-            record.memo?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2) }
+            Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                val kind = if (nap) "昼寝" else "本睡眠"
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (record.durationMinutes != null) Format.duration(record.durationMinutes) else "進行中",
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        kind + (record.qualityRating?.let { "・質 $it/5" } ?: ""),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    stamp(record.bedTime, zone) + " 〜 " + (record.wakeTime?.let { stamp(it, zone) } ?: "(まだ起きていません)"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val tags = record.tags()
+                if (tags.isNotEmpty()) {
+                    Text(tags.joinToString("・"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                }
+                record.memo?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            }
         }
     }
 }
@@ -289,28 +379,29 @@ private fun SleepEditForm(initial: SleepRecordEntity?, modifier: Modifier, onDon
     }
 
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(GroupGap),
     ) {
-        ChoiceChips(listOf(SLEEP_MAIN to "本睡眠", SLEEP_NAP to "昼寝"), type, { type = it })
+        Segmented(listOf(SLEEP_MAIN to "本睡眠", SLEEP_NAP to "昼寝"), type, { type = it }, Modifier.padding(bottom = 10.dp))
 
-        SectionCard("就寝") {
+        SectionCard("就寝", shape = groupShape(0, 4)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DateField("日付", bedDate, { bedDate = it }, maxDate = today)
-                TimeField("時刻", bedClock, { bedClock = it })
+                DateField("日付", bedDate, { bedDate = it }, maxDate = today, modifier = Modifier.weight(1.4f))
+                TimeField("時刻", bedClock, { bedClock = it }, modifier = Modifier.weight(1f))
             }
         }
-        SectionCard("起床") {
+        SectionCard("起床", shape = groupShape(1, 4)) {
             if (type == SLEEP_MAIN) {
                 SwitchRow("まだ起きていない(進行中)", "起きた時に、入口の画面の「起床を記録」を押します。", ongoing) { ongoing = it }
             }
             if (!ongoing || type != SLEEP_MAIN) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DateField("日付", wakeDate, { wakeDate = it }, maxDate = today)
-                    TimeField("時刻", wakeClock, { wakeClock = it })
+                    DateField("日付", wakeDate, { wakeDate = it }, maxDate = today, modifier = Modifier.weight(1.4f))
+                    TimeField("時刻", wakeClock, { wakeClock = it }, modifier = Modifier.weight(1f))
                 }
                 Text(
                     if (minutes != null) "睡眠時間: ${Format.duration(minutes)}(${wakeDate} の記録になります)" else SleepStore.ERR_WAKE_BEFORE_BED,
+                    style = if (minutes != null) MaterialTheme.typography.titleSmallEmphasized else MaterialTheme.typography.bodyMedium,
                     color = if (minutes != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
                 )
                 val sameDay = type == SLEEP_MAIN &&
@@ -325,11 +416,11 @@ private fun SleepEditForm(initial: SleepRecordEntity?, modifier: Modifier, onDon
             }
         }
 
-        SectionCard("睡眠の質(任意)") {
+        SectionCard("睡眠の質(任意)", shape = groupShape(2, 4)) {
             ChoiceChips(listOf(0 to "付けない") + (1..5).map { it to "$it" }, quality, { quality = it })
         }
 
-        SectionCard("影響した要因(任意)") {
+        SectionCard("影響した要因(任意)", shape = groupShape(3, 4)) {
             val candidates = (SleepCalc.PRESET_TAGS + history + tags).distinct()
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 candidates.forEach { tag ->
@@ -341,8 +432,11 @@ private fun SleepEditForm(initial: SleepRecordEntity?, modifier: Modifier, onDon
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(newTag, { newTag = it }, label = { Text("ほかの要因") }, singleLine = true, modifier = Modifier.weight(1f))
-                OutlinedButton(
+                OutlinedTextField(
+                    newTag, { newTag = it }, label = { Text("ほかの要因") }, singleLine = true,
+                    shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f),
+                )
+                FilledTonalButton(
                     enabled = newTag.isNotBlank(),
                     onClick = {
                         tags = (tags + newTag.trim()).distinct()
@@ -352,10 +446,14 @@ private fun SleepEditForm(initial: SleepRecordEntity?, modifier: Modifier, onDon
             }
         }
 
-        OutlinedTextField(memo, { memo = it }, label = { Text("メモ(任意)") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+        OutlinedTextField(
+            memo, { memo = it }, label = { Text("メモ(任意)") }, shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp), minLines = 2,
+        )
 
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
         Button(
+            shapes = ButtonDefaults.shapes(),
             onClick = {
                 val effectiveOngoing = ongoing && type == SLEEP_MAIN
                 when {
@@ -364,10 +462,12 @@ private fun SleepEditForm(initial: SleepRecordEntity?, modifier: Modifier, onDon
                     else -> save()
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("保存") }
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 56.dp),
+        ) { Text("保存", style = MaterialTheme.typography.titleMedium) }
         if (initial != null) {
-            TextButton(onClick = { confirmDelete = true }) { Text("この記録を削除", color = MaterialTheme.colorScheme.error) }
+            TextButton(onClick = { confirmDelete = true }, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp)) {
+                Text("この記録を削除", color = MaterialTheme.colorScheme.error)
+            }
         }
     }
 

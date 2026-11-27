@@ -1,5 +1,7 @@
 // 年間の振り返りの画面。有効なモジュールから頁を受け取って、横にめくって見せる(FR-8)。
 // 頁の中身(何を数えるか)は各モジュールが決める。ここはめくるだけ。
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.takosasidev.dailymeter.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
@@ -13,7 +15,10 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -60,12 +65,23 @@ fun AnnualScreen(settings: AppSettingsEntity, onBack: () -> Unit) {
                 list.isEmpty() -> Text("有効なモジュールがありません。設定でモジュールを有効にしてください。")
                 else -> {
                     val pagerState = rememberPagerState(pageCount = { list.size })
-                    HorizontalPager(state = pagerState, modifier = Modifier.weight(1f), pageSpacing = 12.dp) { index ->
+                    HorizontalPager(state = pagerState, modifier = Modifier.weight(1f), pageSpacing = 12.dp, verticalAlignment = Alignment.Top) { index ->
                         val page = list[index]
-                        Card(Modifier.fillMaxSize()) {
-                            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text(page.title, style = MaterialTheme.typography.headlineSmall)
-                                page.lines.forEach { Text(it, style = MaterialTheme.typography.bodyLarge) }
+                        // 頁は中身の高さだけ。大きな空の板にしない
+                        Card(
+                            Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(32.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                        ) {
+                            Column(Modifier.padding(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Text(
+                                    page.title,
+                                    style = MaterialTheme.typography.headlineMediumEmphasized,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                                page.lines.forEach {
+                                    Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                }
                             }
                         }
                     }
