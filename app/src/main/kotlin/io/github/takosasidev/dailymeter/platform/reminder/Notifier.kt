@@ -2,6 +2,7 @@
 // チャネルの重要度は作った後に変えられないので、仮の値を :core の Provisional にまとめてある。
 package io.github.takosasidev.dailymeter.platform.reminder
 
+import android.os.Build
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -82,6 +83,8 @@ object Notifier {
 
     /** 通知のチャネル。同じ id で作り直しても、利用者が変えた設定は壊れない。 */
     fun ensureChannels(context: Context) {
+        // チャネルは Android 8.0(API 26)から。それより前の版には無いので何もしない
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         listOf(
             NotificationChannel(CHANNEL_SLEEP, context.getString(R.string.channel_sleep), importance(Provisional.SLEEP_CHANNEL_IMPORTANCE)),

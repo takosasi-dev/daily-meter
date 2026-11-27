@@ -2,6 +2,8 @@
 // 開いた時の確かめ(自動のバックアップ、アラームの登録し直し、ウィジェットの更新)もここから投げる。
 package io.github.takosasidev.dailymeter.ui
 
+import android.view.ViewGroup
+import android.os.Build
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -69,6 +71,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Android 8.1(API 27)までは、OS が画面の最初の入力欄へ勝手にフォーカスを渡し、キーボードが出る。
+        // 入れ物の側でフォーカスを受けて、入力欄には押した時だけ渡す
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            findViewById<ViewGroup>(android.R.id.content).apply {
+                isFocusable = true
+                isFocusableInTouchMode = true
+                descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+            }
+        }
         // 画面の作り直し(回転・プロセスの復帰)や履歴からの再表示では、前と同じ Intent がもう一度渡される。
         // そのたびにショートカットの操作(起床を記録など)をやり直さないよう、最初の 1 回だけ処理する。
         val replayed = savedInstanceState != null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
