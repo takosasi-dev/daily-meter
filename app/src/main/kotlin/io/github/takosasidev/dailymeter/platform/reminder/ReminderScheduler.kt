@@ -32,13 +32,15 @@ object ReminderScheduler {
     suspend fun currentSpecs(context: Context): List<ReminderSpec> =
         ModuleRegistry.enabled(context).flatMap { module -> runCatching { module.reminders() }.getOrDefault(emptyList()) }
 
-    /** 全件を登録し直す。無効にしたモジュールや、OFF にしたリマインダのアラームは取り消す。 */
+    /** 全件を登録し直す。無効にしたモジュールや、OFF にしたリマインダのアラームと、出ている通知を取り消す。 */
     suspend fun syncAll(context: Context) = mutex.withLock {
         val appContext = context.applicationContext
         val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val previous = prefs.getStringSet(KEY_REGISTERED, emptySet()).orEmpty().toSet()
         val port = AndroidAlarmPort(appContext)
         val registered = ReminderSync.sync(port, currentSpecs(appContext), previous, Clock.now(), Clock.zone())
+        // 取り消したリマインダの、もう出ている通知も消す(無効にしたモジュールの通知が残り、「達成」を押しても何も起きないのを防ぐ)
+        (previous - registered).forEach { Notifier.cancel(appContext, it) }
         prefs.edit().putStringSet(KEY_REGISTERED, registered).apply()
     }
 

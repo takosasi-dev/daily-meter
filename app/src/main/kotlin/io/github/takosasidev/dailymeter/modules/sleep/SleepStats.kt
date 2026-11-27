@@ -44,6 +44,7 @@ import io.github.takosasidev.dailymeter.platform.reminder.NotificationDeniedHint
 import io.github.takosasidev.dailymeter.platform.reminder.rememberNotificationAsk
 import io.github.takosasidev.dailymeter.platform.settings.Clock
 import io.github.takosasidev.dailymeter.platform.settings.SettingsRepo
+import io.github.takosasidev.dailymeter.platform.settings.rememberToday
 import io.github.takosasidev.dailymeter.platform.settings.appScope
 import io.github.takosasidev.dailymeter.ui.common.ChartPoint
 import io.github.takosasidev.dailymeter.ui.common.GroupGap
@@ -73,7 +74,7 @@ fun SleepStatsScreen(onBack: () -> Unit) {
     val sleepSettings by remember { dao.observeSettings() }.collectAsStateWithLifecycle(null)
     val app by remember { SettingsRepo.observe(context) }.collectAsStateWithLifecycle(AppSettingsEntity())
     val zone = remember { Clock.zone() }
-    val today = remember { Clock.today() }
+    val today = rememberToday()
     val target = sleepSettings?.targetSleepMinutes ?: 420
     val week = app.week
     val nights = remember(records) { records.mapNotNull { it.toNight(zone) } }
@@ -101,7 +102,8 @@ fun SleepStatsScreen(onBack: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     StatTile(
                         "今日",
-                        if (todayMinutes > 0) Format.percent(SleepCalc.achievementRatio(todayMinutes, target)) else "記録なし",
+                        // 入口の画面と同じく、0 分の記録も「記録あり」として出す
+                        if (nights.any { it.day == today }) Format.percent(SleepCalc.achievementRatio(todayMinutes, target)) else "記録なし",
                         Modifier.weight(1f),
                     )
                     StatTile(

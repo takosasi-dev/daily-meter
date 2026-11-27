@@ -52,6 +52,7 @@ import io.github.takosasidev.dailymeter.platform.backup.BackupManager
 import io.github.takosasidev.dailymeter.platform.backup.BackupZip
 import io.github.takosasidev.dailymeter.platform.backup.ZipReadResult
 import io.github.takosasidev.dailymeter.platform.db.AppSettingsEntity
+import io.github.takosasidev.dailymeter.platform.module.ModuleRegistry
 import io.github.takosasidev.dailymeter.platform.settings.Clock
 import io.github.takosasidev.dailymeter.platform.settings.SettingsRepo
 import io.github.takosasidev.dailymeter.platform.settings.appScope
@@ -92,6 +93,7 @@ fun BackupScreen(settings: AppSettingsEntity, onBack: () -> Unit) {
     var askPassword by remember { mutableStateOf(false) }
     var passwordError by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<BackupManifest?>(null) }
+    var confirmUndo by remember { mutableStateOf(false) }
 
     fun read(uri: Uri, password: String?) {
         busy = true
@@ -196,23 +198,8 @@ fun BackupScreen(settings: AppSettingsEntity, onBack: () -> Unit) {
                 if (hasUndo) {
                     Text("前の読み込みの直前の記録を退避してあります。", style = MaterialTheme.typography.bodyMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedButton(
-                            enabled = !busy,
-                            onClick = {
-                                busy = true
-                                appScope.launch {
-                                    val error = BackupManager.undoRestore(context)
-                                    if (error == null) {
-                                        BackupManager.restartApp(context)
-                                    } else {
-                                        message = "$error 下のボタンで、アプリを開き直してください。"
-                                        needRestart = true
-                                    }
-                                    busy = false
-                                    refresh++
-                                }
-                            },
-                        ) { Text("読み込みの前に戻す") }
+                        // 退避は消すまで残るので、何日も後に押すとその間の記録が消える。押す前に確かめる
+                        OutlinedButton(enabled = !busy, onClick = { confirmUndo = true }) { Text("読み込みの前に戻す") }
                         TextButton(onClick = {
                             BackupManager.discardUndo(context)
                             refresh++
@@ -291,7 +278,10 @@ fun BackupScreen(settings: AppSettingsEntity, onBack: () -> Unit) {
                 }.getOrDefault(manifest.createdAt)
             }\n" +
                 "作ったアプリの版: ${manifest.appVersion}(データの形式 v${manifest.schemaVersion})\n" +
-                "有効だったモジュール: ${manifest.modules.joinToString("、").ifEmpty { "なし" }}\n\n" +
+                // manifest には SLEEP などの ID で入っている。画面の言葉(睡眠など)に直す。知らない ID はそのまま出す
+                "有効だったモジュール: ${
+                    manifest.modules.map { id -> ModuleRegistry.all.find { it.id.name == id }?.label ?: id }.joinToString("、").ifEmpty { "なし" }
+                }\n\n" +
                 "今の記録は全部、このバックアップの中身に置き換わります。置き換えた後、アプリを開き直します。",
             confirmLabel = "置き換える",
             onConfirm = {
@@ -313,6 +303,35 @@ fun BackupScreen(settings: AppSettingsEntity, onBack: () -> Unit) {
                 confirm = null
                 BackupManager.discardStaged(context)
             },
+        )
+    }
+
+    if (confirmUndo) {
+        val takenAt = remember { BackupManager.undoTakenAt(context) }
+        ConfirmDialog(
+            title = "読み込みの前に戻しますか",
+            text = "今の記録を、${
+                takenAt?.let {
+                    java.time.format.DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm").format(Instant.ofEpochMilli(it).atZone(Clock.zone()))
+                } ?: "前の読み込み"
+            } に読み込む直前の記録に戻します。それより後に付けた記録は消えます。戻した後、アプリを開き直します。",
+            confirmLabel = "戻す",
+            onConfirm = {
+                confirmUndo = false
+                busy = true
+                appScope.launch {
+                    val error = BackupManager.undoRestore(context)
+                    if (error == null) {
+                        BackupManager.restartApp(context)
+                    } else {
+                        message = "$error 下のボタンで、アプリを開き直してください。"
+                        needRestart = true
+                    }
+                    busy = false
+                    refresh++
+                }
+            },
+            onDismiss = { confirmUndo = false },
         )
     }
 }

@@ -32,8 +32,8 @@ import io.github.takosasidev.dailymeter.core.aggregate.Bucket
 import io.github.takosasidev.dailymeter.core.drink.DrinkCalc
 import io.github.takosasidev.dailymeter.core.insight.InsightEngine
 import io.github.takosasidev.dailymeter.platform.db.AppSettingsEntity
-import io.github.takosasidev.dailymeter.platform.settings.Clock
 import io.github.takosasidev.dailymeter.platform.settings.SettingsRepo
+import io.github.takosasidev.dailymeter.platform.settings.rememberToday
 import io.github.takosasidev.dailymeter.platform.settings.appScope
 import io.github.takosasidev.dailymeter.ui.common.ChartPoint
 import io.github.takosasidev.dailymeter.ui.common.GroupGap
@@ -56,7 +56,7 @@ fun DrinkStatsScreen(onBack: () -> Unit) {
     val records by remember { dao.observeAll() }.collectAsStateWithLifecycle(emptyList())
     val soberDays by remember { dao.observeSoberDays() }.collectAsStateWithLifecycle(emptyList())
     val app by remember { SettingsRepo.observe(context) }.collectAsStateWithLifecycle(AppSettingsEntity())
-    val today = remember { Clock.today() }
+    val today = rememberToday()
     val week = app.week
     val grams = remember(records) { records.dayGrams() }
     val cost = remember(records) { records.dayCost() }

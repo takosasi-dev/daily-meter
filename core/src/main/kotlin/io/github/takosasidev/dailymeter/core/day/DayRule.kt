@@ -3,6 +3,7 @@
 package io.github.takosasidev.dailymeter.core.day
 
 import java.time.DayOfWeek
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -13,6 +14,10 @@ object DayRule {
 
     /** 睡眠は起きた日の記録として数える(23:30 に寝て翌 7:00 に起きたら、翌日の睡眠)。 */
     fun sleepDay(wakeTime: Instant, zone: ZoneId): LocalDate = dayOf(wakeTime, zone)
+
+    /** 次の 0 時(その時間帯の翌日の始まり)までの長さ。開いたままの画面が「今日」を読み直す時刻に使う。 */
+    fun untilNextDay(now: Instant, zone: ZoneId): Duration =
+        Duration.between(now, dayOf(now, zone).plusDays(1).atStartOfDay(zone).toInstant())
 }
 
 data class WeekRule(val firstDay: DayOfWeek) {

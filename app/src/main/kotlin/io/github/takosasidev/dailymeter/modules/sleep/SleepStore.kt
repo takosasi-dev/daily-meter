@@ -11,6 +11,8 @@ import io.github.takosasidev.dailymeter.core.text.MiniJson
 import io.github.takosasidev.dailymeter.platform.reminder.ReminderScheduler
 import io.github.takosasidev.dailymeter.platform.settings.Clock
 import io.github.takosasidev.dailymeter.platform.settings.SettingsRepo
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -45,9 +47,9 @@ object SleepStore {
      * 今の時刻で就寝を始める。進行中の本睡眠がもうあれば 2 件目を作らず、それを返す(D-12)。
      * 戻り値の 2 つ目は、新しく作ったかどうか。
      */
-    suspend fun startNow(context: Context): Pair<SleepRecordEntity, Boolean> {
+    suspend fun startNow(context: Context): Pair<SleepRecordEntity, Boolean> = oneTap.withLock {
         val dao = dao(context)
-        dao.ongoingMain()?.let { return it to false }
+        dao.ongoingMain()?.let { return@withLock it to false }
         val now = Clock.now().toEpochMilli()
         val draft = SleepRecordEntity(
             sleepType = SLEEP_MAIN, bedTime = now, wakeTime = null, durationMinutes = null,
@@ -55,17 +57,23 @@ object SleepStore {
         )
         val saved = draft.copy(id = dao.put(draft))
         SleepWidget.refresh(context)
-        return saved to true
+        saved to true
     }
 
     /** 進行中の本睡眠を、今の時刻で閉じる。進行中が無ければ null。 */
-    suspend fun wakeNow(context: Context): SleepRecordEntity? {
-        val ongoing = dao(context).ongoingMain() ?: return null
-        val closed = closed(ongoing, Clock.now()) ?: return null
+    suspend fun wakeNow(context: Context): SleepRecordEntity? = oneTap.withLock {
+        val ongoing = dao(context).ongoingMain() ?: return@withLock null
+        val closed = closed(ongoing, Clock.now()) ?: return@withLock null
         dao(context).put(closed)
         SleepWidget.refresh(context)
-        return closed
+        closed
     }
+
+    /**
+     * 「今すぐ就寝」の 2 度押しや、ショートカットとの重なりを 1 つずつ処理する。
+     * 確かめてから書くまでの間に DB の待ちがあるので、重なると両方が「進行中なし」と見て 2 件作る(D-12 に反する)。
+     */
+    private val oneTap = Mutex()
 
     /** 起床の時刻を入れて閉じた形にする。起床が就寝より後でなければ null。日は起床の時刻の暦日。 */
     fun closed(record: SleepRecordEntity, wake: Instant): SleepRecordEntity? {

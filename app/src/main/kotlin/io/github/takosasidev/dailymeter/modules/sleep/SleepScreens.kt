@@ -68,6 +68,7 @@ import io.github.takosasidev.dailymeter.core.sleep.SleepCalc
 import io.github.takosasidev.dailymeter.platform.db.AppSettingsEntity
 import io.github.takosasidev.dailymeter.platform.settings.Clock
 import io.github.takosasidev.dailymeter.platform.settings.SettingsRepo
+import io.github.takosasidev.dailymeter.platform.settings.rememberToday
 import io.github.takosasidev.dailymeter.ui.common.ChoiceChips
 import io.github.takosasidev.dailymeter.ui.common.ConfirmDialog
 import io.github.takosasidev.dailymeter.ui.common.DateField
@@ -105,7 +106,7 @@ fun SleepHomeScreen(onEdit: (Long) -> Unit, onStats: () -> Unit, onSettings: () 
     val app by remember { SettingsRepo.observe(context) }.collectAsStateWithLifecycle(AppSettingsEntity())
     val target = sleepSettings?.targetSleepMinutes ?: 420
     val zone = remember { Clock.zone() }
-    val today = remember { Clock.today() }
+    val today = rememberToday()
     var notice by remember { mutableStateOf<String?>(null) }
 
     val ongoing = records.firstOrNull { it.isOngoing && it.sleepType == SLEEP_MAIN }
@@ -151,7 +152,7 @@ fun SleepHomeScreen(onEdit: (Long) -> Unit, onStats: () -> Unit, onSettings: () 
     var length by remember { mutableStateOf("ALL") }
     var minQuality by remember { mutableIntStateOf(0) }
     var sort by remember { mutableStateOf("NEW") }
-    val shown = remember(records, period, length, minQuality, sort) {
+    val shown = remember(records, period, length, minQuality, sort, today) {
         val from = if (period == 0) null else today.minusDays(period.toLong()).toString()
         records.filter { r ->
             (from == null || r.day == null || r.day >= from) &&
@@ -342,7 +343,7 @@ private fun SleepEditForm(initial: SleepRecordEntity?, modifier: Modifier, onDon
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val zone = remember { Clock.zone() }
-    val today = remember { Clock.today() }
+    val today = rememberToday()
     val history by remember { SettingsRepo.suggestions(context, SUGGEST_SLEEP_FACTOR) }.collectAsStateWithLifecycle(emptyList())
     val allRecords by remember { SleepStore.dao(context).observeAll() }.collectAsStateWithLifecycle(emptyList())
 

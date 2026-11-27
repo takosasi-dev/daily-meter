@@ -15,6 +15,7 @@ import io.github.takosasidev.dailymeter.core.module.ModuleId
 import io.github.takosasidev.dailymeter.core.streak.DayMark
 import io.github.takosasidev.dailymeter.core.streak.Streak
 import java.time.DayOfWeek
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -33,6 +34,17 @@ class CommonTest {
         val instant = Instant.parse("2026-11-01T15:30:00Z")
         assertEquals(d("2026-11-02"), DayRule.dayOf(instant, tokyo))
         assertEquals(d("2026-11-01"), DayRule.dayOf(instant, ZoneId.of("UTC")))
+    }
+
+    @Test
+    fun untilNextDayEndsAtLocalMidnight() {
+        // 開いたままの画面は、この長さだけ待ってから「今日」を読み直す
+        assertEquals(Duration.ofSeconds(30), DayRule.untilNextDay(Instant.parse("2026-11-26T14:59:30Z"), tokyo))
+        // ちょうど 0 時なら、次の日の 0 時まで(すぐに読み直し続けない)
+        assertEquals(Duration.ofHours(24), DayRule.untilNextDay(Instant.parse("2026-11-26T15:00:00Z"), tokyo))
+        // 夏時間に入る日は 23 時間で日が変わる
+        val newYork = ZoneId.of("America/New_York")
+        assertEquals(Duration.ofHours(23), DayRule.untilNextDay(Instant.parse("2026-03-08T05:00:00Z"), newYork))
     }
 
     @Test

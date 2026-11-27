@@ -63,6 +63,7 @@ import io.github.takosasidev.dailymeter.core.streak.DayMark
 import io.github.takosasidev.dailymeter.platform.db.AppSettingsEntity
 import io.github.takosasidev.dailymeter.platform.settings.Clock
 import io.github.takosasidev.dailymeter.platform.settings.SettingsRepo
+import io.github.takosasidev.dailymeter.platform.settings.rememberToday
 import io.github.takosasidev.dailymeter.ui.common.ChartPoint
 import io.github.takosasidev.dailymeter.ui.common.GroupGap
 import io.github.takosasidev.dailymeter.ui.common.HeatCell
@@ -103,7 +104,7 @@ fun HabitDetailScreen(habitId: Long, onEdit: () -> Unit, onBack: () -> Unit) {
     val checkIns by remember { dao.observeCheckIns() }.collectAsStateWithLifecycle(emptyList())
     val achievements by remember { dao.observeAchievements() }.collectAsStateWithLifecycle(emptyList())
     val app by remember { SettingsRepo.observe(context) }.collectAsStateWithLifecycle(AppSettingsEntity())
-    val today = remember { Clock.today() }
+    val today = rememberToday()
     val week = app.week
     val view = remember(habits, checkIns) { buildHabitViews(habits.filter { it.id == habitId }, checkIns).firstOrNull() }
 
@@ -322,7 +323,7 @@ fun HabitStatsScreen(onBack: () -> Unit) {
     val checkIns by remember { dao.observeCheckIns() }.collectAsStateWithLifecycle(emptyList())
     val achievements by remember { dao.observeAchievements() }.collectAsStateWithLifecycle(emptyList())
     val app by remember { SettingsRepo.observe(context) }.collectAsStateWithLifecycle(AppSettingsEntity())
-    val today = remember { Clock.today() }
+    val today = rememberToday()
     val week = app.week
     // アーカイブした習慣も、統計には入れる(過去の記録を見られるように)
     val views = remember(habits, checkIns) { buildHabitViews(habits, checkIns) }
@@ -333,7 +334,7 @@ fun HabitStatsScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(GroupGap),
         ) {
             // 直近 8 週間の、曜日ごとの(達成, 未達)の数。全部の習慣を足す
-            val weekdayCounts = remember(views, week) {
+            val weekdayCounts = remember(views, week, today) {
                 val marks = views.flatMap { HabitRule.marks(it.def, today.minusDays(55), today, today, it.entries, week) }
                 DayOfWeek.entries.associateWith { dow ->
                     val ofDay = marks.filter { it.first.dayOfWeek == dow }.map { it.second }

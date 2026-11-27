@@ -69,6 +69,7 @@ import io.github.takosasidev.dailymeter.core.streak.DayMark
 import io.github.takosasidev.dailymeter.platform.db.AppSettingsEntity
 import io.github.takosasidev.dailymeter.platform.settings.Clock
 import io.github.takosasidev.dailymeter.platform.settings.SettingsRepo
+import io.github.takosasidev.dailymeter.platform.settings.rememberToday
 import io.github.takosasidev.dailymeter.platform.settings.appScope
 import io.github.takosasidev.dailymeter.ui.common.ChoiceChips
 import io.github.takosasidev.dailymeter.ui.common.ConfirmDialog
@@ -110,7 +111,7 @@ fun DrinkHomeScreen(onEdit: (Long, LocalDate?) -> Unit, onStats: () -> Unit, onS
     val soberDays by remember { dao.observeSoberDays() }.collectAsStateWithLifecycle(emptyList())
     val drinkSettings by remember { dao.observeSettings() }.collectAsStateWithLifecycle(null)
     val app by remember { SettingsRepo.observe(context) }.collectAsStateWithLifecycle(AppSettingsEntity())
-    val today = remember { Clock.today() }
+    val today = rememberToday()
     val settings = drinkSettings ?: DrinkSettingsEntity()
 
     val grams = remember(records) { records.dayGrams() }
@@ -126,7 +127,7 @@ fun DrinkHomeScreen(onEdit: (Long, LocalDate?) -> Unit, onStats: () -> Unit, onS
     var period by remember { mutableIntStateOf(0) }
     var amount by remember { mutableStateOf("ALL") }
     var sort by remember { mutableStateOf("DATE") }
-    val shown = remember(records, query, period, amount, sort) {
+    val shown = remember(records, query, period, amount, sort, today) {
         val from = if (period == 0) null else today.minusDays(period.toLong()).toString()
         records.filter { r ->
             (query.isBlank() || r.drinkTypeName.contains(query.trim(), ignoreCase = true)) &&
@@ -328,7 +329,7 @@ fun DrinkEditScreen(recordId: Long, onDone: () -> Unit) {
 private fun DrinkEditForm(initial: DrinkRecordEntity?, modifier: Modifier, onDone: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    val today = remember { Clock.today() }
+    val today = rememberToday()
     val typeHistory by remember { SettingsRepo.suggestions(context, SUGGEST_DRINK_TYPE) }.collectAsStateWithLifecycle(emptyList())
     val locationHistory by remember { SettingsRepo.suggestions(context, SUGGEST_DRINK_LOCATION) }.collectAsStateWithLifecycle(emptyList())
     val typeDefaults by remember { DrinkStore.dao(context).observeTypeDefaults() }.collectAsStateWithLifecycle(emptyList())

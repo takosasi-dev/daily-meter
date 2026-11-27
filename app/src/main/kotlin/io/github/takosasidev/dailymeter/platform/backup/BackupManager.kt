@@ -105,10 +105,15 @@ object BackupManager {
             swapIn(context, staged)
             null
         } catch (e: Exception) {
-            // 版が合わない・ファイルが壊れているなどで開けなかった。退避から戻す
-            runCatching { swapIn(context, undo) }
-            undo.delete()
-            "読み込みに失敗したので、元の記録に戻しました(${e.message ?: e.javaClass.simpleName})。"
+            // 版が合わない・ファイルが壊れているなどで開けなかった。退避から戻す。
+            // 戻すのにも失敗したら、退避は消さない(消すと元の記録がどこにも無くなる。「読み込みの前に戻す」で再び試せる)
+            if (runCatching { swapIn(context, undo) }.isSuccess) {
+                undo.delete()
+                "読み込みに失敗したので、元の記録に戻しました(${e.message ?: e.javaClass.simpleName})。"
+            } else {
+                "読み込みに失敗し、元の記録にも戻せませんでした(${e.message ?: e.javaClass.simpleName})。" +
+                    "元の記録は退避してあります。アプリを開き直してから「読み込みの前に戻す」を押してください。"
+            }
         } finally {
             staged.delete()
         }
@@ -126,13 +131,17 @@ object BackupManager {
         if (!undo.exists()) return@withContext "戻せる退避がありません。"
         try {
             swapIn(context, undo)
+            // 使ったら消す(2 回目は効かない)。失敗した時は消さない: 差し替えの途中で DB のファイルが消えていることがあり、
+            // 退避だけが元の記録の残りになる
+            undo.delete()
             null
         } catch (e: Exception) {
-            "元に戻せませんでした(${e.message ?: e.javaClass.simpleName})。"
-        } finally {
-            undo.delete()
+            "元に戻せませんでした(${e.message ?: e.javaClass.simpleName})。退避は残してあるので、開き直してからもう一度試せます。"
         }
     }
+
+    /** 退避を取った時刻(読み込んだ時刻)。退避が無ければ null。 */
+    fun undoTakenAt(context: Context): Long? = undoDb(context).takeIf { it.exists() }?.lastModified()
 
     /**
      * DB のファイルを [source] で置き換えて開き直す。古い版のファイルなら、開く時に Room が移行する。

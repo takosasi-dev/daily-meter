@@ -97,8 +97,8 @@ import io.github.takosasidev.dailymeter.core.habit.FrequencyType
 import io.github.takosasidev.dailymeter.core.habit.HabitDef
 import io.github.takosasidev.dailymeter.core.habit.HabitRule
 import io.github.takosasidev.dailymeter.platform.db.AppSettingsEntity
-import io.github.takosasidev.dailymeter.platform.settings.Clock
 import io.github.takosasidev.dailymeter.platform.settings.SettingsRepo
+import io.github.takosasidev.dailymeter.platform.settings.rememberToday
 import io.github.takosasidev.dailymeter.ui.common.ChoiceChips
 import io.github.takosasidev.dailymeter.ui.common.ConfirmDialog
 import io.github.takosasidev.dailymeter.ui.common.EmptyState
@@ -181,7 +181,7 @@ fun HabitHomeScreen(onEdit: (Long) -> Unit, onDetail: (Long) -> Unit, onStats: (
     val habitSettings by remember { dao.observeSettings() }.collectAsStateWithLifecycle(null)
     val app by remember { SettingsRepo.observe(context) }.collectAsStateWithLifecycle(AppSettingsEntity())
     val celebrate = habitSettings?.celebrationEnabled ?: true
-    val today = remember { Clock.today() }
+    val today = rememberToday()
     val week = app.week
     val views = remember(habits, checkIns) { buildHabitViews(habits.filter { !it.isArchived }, checkIns) }
 
@@ -323,6 +323,7 @@ fun HabitHomeScreen(onEdit: (Long) -> Unit, onDetail: (Long) -> Unit, onStats: (
                         itemsIndexed(members, key = { _, it -> it.habit.id }) { index, view ->
                             HabitRow(
                                 view = view,
+                                today = today,
                                 shape = groupShape(index, members.size),
                                 summary = view.summary(today, week),
                                 done = view.isDone(today),
@@ -396,6 +397,8 @@ fun HabitHomeScreen(onEdit: (Long) -> Unit, onDetail: (Long) -> Unit, onStats: (
 @Composable
 private fun HabitRow(
     view: HabitView,
+    // 行の中も、画面と同じ「今日」で見る(時計をじかに読むと、0 時をまたいだ時に画面と食い違う)
+    today: LocalDate,
     shape: Shape,
     summary: String,
     done: Boolean,
@@ -437,7 +440,7 @@ private fun HabitRow(
                 )
                 if (view.habit.isNumeric && !done) {
                     val target = view.def.numericTarget ?: 1.0
-                    MeterBar(((view.entries[Clock.today()]?.numericValue ?: 0.0) / target).toFloat(), Modifier.padding(top = 4.dp), color = markColor, height = 6.dp)
+                    MeterBar(((view.entries[today]?.numericValue ?: 0.0) / target).toFloat(), Modifier.padding(top = 4.dp), color = markColor, height = 6.dp)
                 }
             }
             // 色だけに頼らず、達成は塗りの丸にチェック、未達は空の丸で区別する
@@ -457,7 +460,7 @@ private fun HabitRow(
                     if (view.habit.isNumeric && done) {
                         DropdownMenuItem(text = { Text("数字を足す") }, onClick = { menu = false; onCheck() })
                     }
-                    if (view.raw.containsKey(Clock.today()) && !frozen) {
+                    if (view.raw.containsKey(today) && !frozen) {
                         DropdownMenuItem(text = { Text("メモと気分") }, onClick = { menu = false; onNote() })
                     }
                     if (!done && !frozen) {

@@ -49,7 +49,8 @@ object SleepWidget : GlanceAppWidget() {
         val average = SleepCalc.weekAverageMinutes(nights, today, app.week)
         return SleepWidgetData(
             enabled = ModuleId.SLEEP in app.enabled,
-            lastNight = if (todayMinutes > 0) "昨夜 ${Format.duration(todayMinutes)}" else "昨夜の記録なし",
+            // 入口の画面と同じく、0 分の記録も「記録あり」として出す
+            lastNight = if (nights.any { it.day == today }) "昨夜 ${Format.duration(todayMinutes)}" else "昨夜の記録なし",
             weekAverage = "今週の平均 " + (average?.let { Format.duration(it.toInt()) } ?: "—"),
         )
     }
