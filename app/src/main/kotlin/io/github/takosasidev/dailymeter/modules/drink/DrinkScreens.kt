@@ -121,6 +121,11 @@ fun DrinkHomeScreen(onEdit: (Long, LocalDate?) -> Unit, onStats: () -> Unit, onS
     val startDay = remember(records, soberDays) { DrinkStore.startDay(context, records, soberDays) }
     var month by remember { mutableStateOf(YearMonth.from(today)) }
     var picked by remember { mutableStateOf<LocalDate?>(null) }
+    // 一覧の行の中では records をじかに読まない。外側で作った値だけを渡し、古い値と新しい値が 1 つの画面に混ざらないようにする
+    val weekGrams = remember(grams, today, app.week) { DrinkCalc.weekGrams(grams, today, app.week) }
+    val weekCost = remember(records, today, app.week) { Aggregate.weekTotal(records.dayCost(), today, app.week) }
+    val pickedRecords = remember(records, picked) { picked?.let { day -> records.filter { it.day == day.toString() } }.orEmpty() }
+    val hasRecords = records.isNotEmpty()
 
     // 絞り込みと並べ替え
     var query by remember { mutableStateOf("") }
@@ -149,7 +154,8 @@ fun DrinkHomeScreen(onEdit: (Long, LocalDate?) -> Unit, onStats: () -> Unit, onS
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { onEdit(0L, null) },
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                // この版の ExtendedFloatingActionButton は文字を読み上げから外すので、名前は記号の側に持たせる
+                icon = { Icon(Icons.Filled.Add, contentDescription = "飲酒を記録する") },
                 text = { Text("飲酒を記録する") },
             )
         },
@@ -162,8 +168,6 @@ fun DrinkHomeScreen(onEdit: (Long, LocalDate?) -> Unit, onStats: () -> Unit, onS
         ) {
             item {
                 SectionCard("今週", shape = groupShape(0, cards)) {
-                    val weekGrams = DrinkCalc.weekGrams(grams, today, app.week)
-                    val weekCost = Aggregate.weekTotal(records.dayCost(), today, app.week)
                     Text("純アルコール量", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(Format.grams(weekGrams), style = MaterialTheme.typography.displaySmallEmphasized)
                     Text("費用 ${weekCost.toLong()} 円", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -237,7 +241,7 @@ fun DrinkHomeScreen(onEdit: (Long, LocalDate?) -> Unit, onStats: () -> Unit, onS
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     picked?.let { day ->
-                        val dayRecords = records.filter { it.day == day.toString() }
+                        val dayRecords = pickedRecords
                         Text(
                             "$day: " + if (dayRecords.isEmpty()) "飲酒の記録なし" else "${dayRecords.size} 件・${Format.grams(dayRecords.sumOf { it.pureAlcoholGrams })}",
                             style = MaterialTheme.typography.titleSmall,
@@ -257,7 +261,7 @@ fun DrinkHomeScreen(onEdit: (Long, LocalDate?) -> Unit, onStats: () -> Unit, onS
                     }
                 }
             }
-            if (records.isEmpty()) {
+            if (!hasRecords) {
                 item { EmptyState(Icons.Filled.LocalBar, "飲酒の記録はまだありません", "飲んだ時に、右下の ＋ から種別と量を入れて記録します。") }
             } else {
                 item {

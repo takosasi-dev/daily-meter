@@ -20,7 +20,11 @@ import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
+import androidx.glance.color.ColorProviders
+import androidx.glance.layout.Alignment
 import androidx.glance.layout.Row
+import androidx.glance.material3.ColorProviders as m3ColorProviders
+import io.github.takosasidev.dailymeter.ui.theme.widgetSchemes
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.padding
 import androidx.glance.text.Text
@@ -39,7 +43,7 @@ class HabitWidgetReceiver : GlanceAppWidgetReceiver() {
 
 private data class HabitLine(val id: Long, val name: String, val done: Boolean, val numeric: Boolean)
 
-private data class HabitWidgetData(val enabled: Boolean, val lines: List<HabitLine>)
+private data class HabitWidgetData(val enabled: Boolean, val lines: List<HabitLine>, val colors: ColorProviders?)
 
 private val HabitIdKey = ActionParameters.Key<Long>("habitId")
 
@@ -64,7 +68,7 @@ object HabitWidget : GlanceAppWidget() {
         // provideContent は戻ってこないので、DB はその前に読み、例外も握る
         val data = runCatching { load(context.applicationContext) }.getOrNull()
         provideContent {
-            WidgetFrame(title = "今日の習慣", enabled = data?.enabled ?: true, loaded = data != null) {
+            WidgetFrame(title = "今日の習慣", enabled = data?.enabled ?: true, loaded = data != null, colors = data?.colors) {
                 HabitWidgetBody(data?.lines.orEmpty())
             }
         }
@@ -78,13 +82,15 @@ object HabitWidget : GlanceAppWidget() {
         val app = SettingsRepo.current(context)
         val dao = HabitStore.dao(context)
         val today = Clock.today()
-        val checkIns = dao.checkIns()
+        // 見るのは今日の行だけ。全期間の行を習慣ごとに読み直さないよう、先に今日の分へ絞る
+        val todayKey = today.toString()
+        val checkIns = dao.checkIns().filter { it.day == todayKey }
         val lines = dao.habits().filter { !it.isArchived }.mapNotNull { habit ->
             val def = habit.def()
             if (!HabitRule.isDue(def, today)) return@mapNotNull null
             HabitLine(habit.id, habit.name, HabitRule.isDone(def, checkIns.entriesOf(habit.id)[today]), habit.isNumeric)
         }
-        return HabitWidgetData(ModuleId.HABIT in app.enabled, lines)
+        return HabitWidgetData(ModuleId.HABIT in app.enabled, lines, widgetSchemes(context, app)?.let { m3ColorProviders(it.first, it.second) })
     }
 }
 
@@ -103,12 +109,18 @@ private fun HabitWidgetBody(lines: List<HabitLine>) {
         Row(
             // 数値目標型は押してもここでは記録しない(枠のタップでアプリが開く)
             modifier = if (line.numeric || line.done) modifier else modifier.clickable(actionRunCallback<HabitCheckAction>(actionParametersOf(HabitIdKey to line.id))),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            // 色だけに頼らず、達成は ☑、未達は ☐ で区別する。印はテーマの色、済んだ名前は少し退かせる
             Text(
-                // 色だけに頼らず、達成は ☑、未達は ☐ で区別する
-                text = (if (line.done) "☑ " else "☐ ") + line.name,
+                text = if (line.done) "☑" else "☐",
+                style = TextStyle(color = if (line.done) GlanceTheme.colors.primary else GlanceTheme.colors.onSurfaceVariant, fontSize = 16.sp),
+            )
+            Text(
+                text = line.name,
                 style = TextStyle(color = if (line.done) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface, fontSize = 14.sp),
                 maxLines = 1,
+                modifier = GlanceModifier.padding(start = 8.dp),
             )
         }
     }

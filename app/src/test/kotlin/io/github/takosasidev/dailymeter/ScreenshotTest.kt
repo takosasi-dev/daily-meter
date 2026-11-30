@@ -1,15 +1,26 @@
 package io.github.takosasidev.dailymeter
 
 import android.app.Application
+import android.app.NotificationManager
 import android.content.ComponentName
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -18,7 +29,12 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.graphics.toArgb
 import androidx.test.core.app.ApplicationProvider
+import androidx.navigation.compose.rememberNavController
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import io.github.takosasidev.dailymeter.ui.AppShell
+import org.robolectric.shadows.ShadowAlarmManager
 import io.github.takosasidev.dailymeter.core.drink.DrinkCalc
 import io.github.takosasidev.dailymeter.core.habit.CheckStatus
 import io.github.takosasidev.dailymeter.core.text.MiniJson
@@ -99,6 +115,8 @@ class ScreenshotTest {
      * 長い名前・目安を超えた週・フリーズ・アーカイブ・バッジなど、見た目が崩れやすい物を混ぜる。
      */
     private fun seed(app: Application): Ids = runBlocking {
+        // テストごとに Application とファイルの置き場が変わる。前のテストの DB を開いたままにしない
+        AppDatabase.closeAndReset()
         val db = AppDatabase.get(app)
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
@@ -205,6 +223,7 @@ class ScreenshotTest {
         Ids(sleepId, drinkId, stretch)
     }
 
+    @OptIn(ExperimentalRoborazziApi::class)
     @Test
     fun 画面を撮る() {
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -244,7 +263,11 @@ class ScreenshotTest {
             val ready = screens[name]?.first
             if (ready != null && wait) {
                 // Room は別のスレッドで読むので、その画面の記録が描かれるまで待つ
-                runCatching { compose.waitUntil(20_000) { ready() } }.onFailure { println("SHOT $file: 記録が描かれない") }
+                runCatching { compose.waitUntil(20_000) { ready() } }.onFailure {
+                    // 描かれる前の絵を撮ると、記録 0 件の値(連続 3659 日など)が写った画像が残る。撮る時は止める
+                    if (System.getProperty("roborazzi.test.record") == "true") throw AssertionError("SHOT $file: 記録が描かれないので撮らない", it)
+                    println("SHOT $file: 記録が描かれない")
+                }
             }
             compose.mainClock.advanceTimeBy(1_500)
             compose.waitForIdle()
@@ -299,6 +322,130 @@ class ScreenshotTest {
                 settings = AppSettingsEntity(themeColorMode = "MANUAL", manualThemeColor = c, darkModeMode = "LIGHT")
                 name = n
                 shoot("$n-$label-light")
+            }
+        }
+
+        // ---- ダイアログ(別の窓に出るので、画面全体を撮る) ----
+        fun dialog(file: String, iconButton: Boolean = true, open: () -> Unit) {
+            // 前のダイアログを閉じるために画面を作り直した直後は、記録がまだ届いていない。届くまで待ってから押す
+            screens[name]?.first?.let { ready -> runCatching { compose.waitUntil(20_000) { ready() } } }
+            // 一覧の中の IconButton を押すと、Robolectric では波紋の動きが終わらず「止まらない」と判定される。
+            // その時だけ時計を手で進めて、止まるのを待たずに撮る(送りの動きがある操作は、手で進めると長く待たされる)
+            compose.mainClock.autoAdvance = !iconButton
+            runCatching {
+                open()
+                // ダイアログの窓は次のフレームで描かれるので、時計とメインのループを交互に進めてから撮る
+                repeat(3) {
+                    compose.mainClock.advanceTimeBy(500)
+                    shadowOf(Looper.getMainLooper()).idle()
+                }
+                captureScreenRoboImage("build/outputs/roborazzi/$file.png")
+            }.onFailure { println("SHOT $file の操作に失敗: $it") }
+            // ダイアログの中を押すのは時計を止めていると失敗するので、画面ごと作り直して閉じる
+            val current = name
+            name = ""
+            repeat(3) {
+                compose.mainClock.advanceTimeBy(500)
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+            compose.mainClock.autoAdvance = true
+            name = current
+        }
+        for (dark in listOf(false, true)) {
+            val suffix = if (dark) "dark" else "light"
+            settings = base.copy(darkModeMode = if (dark) "DARK" else "LIGHT")
+            name = "habit"
+            shoot("habit-$suffix", wait = true)
+            dialog("dialog-numeric-$suffix") { compose.onNodeWithContentDescription("数字を足す").performClick() }
+            dialog("dialog-undo-$suffix") { compose.onAllNodesWithContentDescription("達成済み(押すと取り消し)")[0].performClick() }
+            dialog("dialog-note-$suffix") {
+                compose.onAllNodesWithContentDescription("そのほかの操作")[0].performClick()
+                // メニューも別の窓なので、出るまで進めてから押す
+                repeat(3) {
+                    compose.mainClock.advanceTimeBy(500)
+                    shadowOf(Looper.getMainLooper()).idle()
+                }
+                compose.onNodeWithText("メモと気分").performClick()
+            }
+            name = "drink-edit"
+            shoot("drink-edit-$suffix")
+            dialog("dialog-delete-$suffix", iconButton = false) { compose.onNodeWithText("この記録を削除").performScrollTo().performClick() }
+            name = "sleep-edit"
+            shoot("sleep-edit-$suffix")
+            dialog("dialog-time-$suffix", iconButton = false) { compose.onAllNodesWithText("時刻")[0].performClick() }
+            name = "habit-manage"
+            shoot("habit-manage-$suffix")
+            dialog("dialog-rename-$suffix") { compose.onNodeWithContentDescription("朝の名前を変える").performClick() }
+        }
+
+        // ---- 通知と正確なアラームが許可されていない時の案内 ----
+        shadowOf(app.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        for (dark in listOf(false, true)) {
+            val suffix = if (dark) "dark" else "light"
+            settings = base.copy(darkModeMode = if (dark) "DARK" else "LIGHT")
+            name = "sleep-settings"
+            shoot("sleep-settings-denied-$suffix")
+            name = "settings"
+            shoot("settings-denied-$suffix", wait = false)
+            runCatching {
+                compose.onNodeWithText("リマインダの時刻は", substring = true).performScrollTo()
+                shoot("settings-denied-$suffix-reminder", wait = false)
+            }.onFailure { println("SHOT settings-denied の操作に失敗: $it") }
+        }
+    }
+
+    /**
+     * 右下の大きなボタンに、読み上げの名前があること(撮影と違い、毎回の testDebugUnitTest で合否を見る)。
+     * material3 1.5.0-alpha12 の ExtendedFloatingActionButton は表示の文字を読み上げから外すので、記号の側の名前が要る。
+     */
+    @Test
+    fun 右下のボタンに読み上げの名前がある() {
+        AppDatabase.closeAndReset()
+        val names = listOf("時刻を入れて記録", "飲酒を記録する", "習慣を作る")
+        var index by mutableIntStateOf(0)
+        compose.setContent {
+            DailyMeterTheme(AppSettingsEntity()) {
+                key(index) {
+                    when (index) {
+                        0 -> SleepHomeScreen({}, {}, {})
+                        1 -> DrinkHomeScreen({ _, _ -> }, {}, {})
+                        else -> HabitHomeScreen({}, {}, {}, {})
+                    }
+                }
+            }
+        }
+        names.forEachIndexed { i, label ->
+            index = i
+            compose.waitForIdle()
+            compose.onNode(hasContentDescription(label) and hasClickAction()).assertExists("「$label」の名前を持つ押せる要素が無い")
+        }
+    }
+
+    /** 記録が 1 件も無い時の各画面を、下のナビごと撮る(入れた直後の見た目)。 */
+    @Test
+    fun 空の画面と下のナビを撮る() {
+        AppDatabase.closeAndReset()
+        var settings by mutableStateOf(AppSettingsEntity(themeColorMode = "MANUAL", manualThemeColor = PaletteColors[0].second.toArgb()))
+        var round by mutableStateOf(0)
+        compose.setContent {
+            DailyMeterTheme(settings) {
+                // 明暗を替えるたびに入口の画面から作り直す
+                key(round) { AppShell(settings, rememberNavController()) }
+            }
+        }
+        for (dark in listOf(false, true)) {
+            val suffix = if (dark) "dark" else "light"
+            settings = settings.copy(darkModeMode = if (dark) "DARK" else "LIGHT")
+            round++
+            for ((tab, file) in listOf("睡眠" to "sleep", "飲酒" to "drink", "習慣" to "habit", "設定" to "settings")) {
+                runCatching {
+                    // 下のナビの札と画面の見出しが同じ文字なので、タブの役の物だけを押す
+                    compose.onNode(hasText(tab) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performClick()
+                    compose.mainClock.advanceTimeBy(1_500)
+                    compose.waitForIdle()
+                    compose.onRoot().captureRoboImage("build/outputs/roborazzi/empty-$file-$suffix.png")
+                }.onFailure { println("SHOT empty-$file の操作に失敗: $it") }
             }
         }
     }

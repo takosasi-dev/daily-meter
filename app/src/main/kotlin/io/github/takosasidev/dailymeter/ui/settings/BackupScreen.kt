@@ -20,7 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
@@ -35,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -62,7 +62,10 @@ import io.github.takosasidev.dailymeter.ui.common.ScreenScaffold
 import io.github.takosasidev.dailymeter.ui.common.groupShape
 import io.github.takosasidev.dailymeter.ui.common.SectionCard
 import io.github.takosasidev.dailymeter.ui.common.SwitchRow
+import io.github.takosasidev.dailymeter.ui.common.InputDialog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 
 @Composable
@@ -216,8 +219,10 @@ fun BackupScreen(settings: AppSettingsEntity, onBack: () -> Unit) {
                     onChange = { on -> appScope.launch { SettingsRepo.update(context) { it.copy(autoBackupEnabled = on) } } },
                 )
                 val treeUri = settings.backupTreeUri?.let { runCatching { Uri.parse(it) }.getOrNull() }
-                val folder = remember(settings.backupTreeUri, refresh) {
-                    treeUri?.let { BackupManager.treeDisplayName(context, it) }
+                // フォルダの名前は ContentResolver への問い合わせなので、画面のスレッドで待たない。
+                // 読み終わるまでは「…」(null だと「読めません」と出てしまう)
+                val folder by produceState<String?>("…", settings.backupTreeUri, refresh) {
+                    value = treeUri?.let { withContext(Dispatchers.IO) { BackupManager.treeDisplayName(context, it) } }
                 }
                 Text("保存先: ${folder ?: if (treeUri == null) "決まっていません" else "読めません(選び直してください)"}")
                 OutlinedButton(onClick = { openTree.launch(treeUri) }) { Text("保存先のフォルダを選ぶ") }
@@ -242,29 +247,27 @@ fun BackupScreen(settings: AppSettingsEntity, onBack: () -> Unit) {
 
     if (askPassword) {
         var password by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { askPassword = false },
-            title = { Text("パスワード") },
-            text = {
-                Column {
-                    Text("この zip は暗号化されています。書き出した時のパスワードを入れてください。")
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = { password = it },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        isError = passwordError != null,
-                        supportingText = { passwordError?.let { Text(it) } },
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = password.isNotEmpty() && !busy, onClick = { importUri?.let { read(it, password) } }) { Text("読み込む") }
-            },
-            dismissButton = { TextButton(onClick = { askPassword = false }) { Text("やめる") } },
-        )
+        InputDialog(
+            title = "パスワード",
+            confirmLabel = "読み込む",
+            confirmEnabled = password.isNotEmpty() && !busy,
+            onConfirm = { importUri?.let { read(it, password) } },
+            onDismiss = { askPassword = false },
+        ) {
+            Text("この zip は暗号化されています。書き出した時のパスワードを入れてください。", style = MaterialTheme.typography.bodyMedium)
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                label = { Text("パスワード") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                isError = passwordError != null,
+                supportingText = { passwordError?.let { Text(it) } },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 
     confirm?.let { manifest ->

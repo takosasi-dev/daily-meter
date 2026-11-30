@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  テーマのアイコン(Android 13 以降で、壁紙の色の単色で描かれる)。前景と同じ 3 本の棒。
+  単色では濃淡しか使えないので、溝を薄く、中身を濃くして、メーターの形を残す。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillAlpha="0.35"
+        android:fillColor="#FFFFFF"
+        android:pathData="M35,32h8a2,2 0,0 1,2 2v12h-12v-12a2,2 0,0 1,2 -2z M50,32h8a2,2 0,0 1,2 2v26h-12v-26a2,2 0,0 1,2 -2z M65,32h8a2,2 0,0 1,2 2v4h-12v-4a2,2 0,0 1,2 -2z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M33,46h12v28a2,2 0,0 1,-2 2h-8a2,2 0,0 1,-2 -2z M48,60h12v14a2,2 0,0 1,-2 2h-8a2,2 0,0 1,-2 -2z M63,38h12v36a2,2 0,0 1,-2 2h-8a2,2 0,0 1,-2 -2z" />
+</vector>

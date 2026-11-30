@@ -116,8 +116,9 @@ class MainActivity : ComponentActivity() {
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 
+/** internal なのは、PC の上で下のナビごと画像にするため(ScreenshotTest)。 */
 @Composable
-private fun AppShell(settings: AppSettingsEntity, navController: NavHostController) {
+internal fun AppShell(settings: AppSettingsEntity, navController: NavHostController) {
     val tabs = ModuleRegistry.all.filter { it.id in settings.enabled }.map { Tab(it.entryRoute(), it.label, it.icon) } +
         Tab(Routes.SETTINGS, "設定", Icons.Filled.Settings)
     // 最初に出す画面は、開いた時点の先頭のタブ。後から設定を変えても動かさない

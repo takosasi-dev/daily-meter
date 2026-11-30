@@ -1,6 +1,7 @@
 // アプリ全体の配色。壁紙に合わせた配色(Android 12 以降)か、手動で選んだ色。ダークモードはアプリで 1 つ(D-17)。
 package io.github.takosasidev.dailymeter.ui.theme
 
+import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
@@ -50,7 +51,7 @@ fun DailyMeterTheme(settings: AppSettingsEntity, content: @Composable () -> Unit
     val context = LocalContext.current
     val dark = isDark(settings)
     val manual = settings.manualThemeColor
-    val scheme = if (settings.themeColorMode == "DYNAMIC" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val scheme = if (usesDynamic(settings)) {
         // Android 12 以降は壁紙に合わせた配色
         if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
@@ -58,6 +59,26 @@ fun DailyMeterTheme(settings: AppSettingsEntity, content: @Composable () -> Unit
         schemeFromSeed(manual?.let { Color(it) } ?: PaletteColors.first().second, dark)
     }
     MaterialExpressiveTheme(colorScheme = scheme, content = content)
+}
+
+private fun usesDynamic(settings: AppSettingsEntity) =
+    settings.themeColorMode == "DYNAMIC" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+/**
+ * ホーム画面のウィジェット(Glance)の配色の (ライト, ダーク) の組。アプリと同じ規則で選ぶ。
+ * 壁紙に合わせ、ダークも端末に合わせる時は null を返す(Glance の動的な色のほうが、壁紙を変えた時にすぐ追従する)。
+ */
+fun widgetSchemes(context: Context, settings: AppSettingsEntity): Pair<ColorScheme, ColorScheme>? {
+    val dynamic = usesDynamic(settings)
+    if (dynamic && settings.darkModeMode != "LIGHT" && settings.darkModeMode != "DARK") return null
+    val seed = settings.manualThemeColor?.let { Color(it) } ?: PaletteColors.first().second
+    val light = if (dynamic) dynamicLightColorScheme(context) else schemeFromSeed(seed, dark = false)
+    val dark = if (dynamic) dynamicDarkColorScheme(context) else schemeFromSeed(seed, dark = true)
+    return when (settings.darkModeMode) {
+        "LIGHT" -> light to light
+        "DARK" -> dark to dark
+        else -> light to dark
+    }
 }
 
 /** 画面がダークの配色かどうか(地の明るさで見る。壁紙の配色でも合う)。 */

@@ -27,6 +27,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -181,15 +183,64 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, note: 
 /** まとまりの間の隙間。[groupShape] の板を並べるときに使う。 */
 val GroupGap = 3.dp
 
-/** 削除の確認。何が何件消えるかを [text] に書いて渡す(FR-9)。 */
+/**
+ * ダイアログの決める側のボタン。どのダイアログも「決める = 塗りのボタン、やめる = 文字だけ」にそろえる。
+ * 消す・置き換えるなど戻せない操作は、塗りを error の色にする(文言でも何が起きるかを書く)。
+ */
 @Composable
-fun ConfirmDialog(title: String, text: String, confirmLabel: String = "削除", onConfirm: () -> Unit, onDismiss: () -> Unit) {
+private fun DialogConfirmButton(label: String, onClick: () -> Unit, enabled: Boolean = true, destructive: Boolean = false) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shapes = ButtonDefaults.shapes(),
+        colors = if (destructive) {
+            ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)
+        } else {
+            ButtonDefaults.buttonColors()
+        },
+    ) { Text(label) }
+}
+
+@Composable
+private fun DialogDismissButton(onClick: () -> Unit) {
+    TextButton(onClick = onClick) { Text("やめる") }
+}
+
+/** 確認。何が何件消えるかを [text] に書いて渡す(FR-9)。戻せない操作でなければ [destructive] を false にする。 */
+@Composable
+fun ConfirmDialog(
+    title: String,
+    text: String,
+    confirmLabel: String = "削除",
+    destructive: Boolean = true,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { Text(text) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(confirmLabel) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("やめる") } },
+        text = { Text(text, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = { DialogConfirmButton(confirmLabel, onConfirm, destructive = destructive) },
+        dismissButton = { DialogDismissButton(onDismiss) },
+    )
+}
+
+/** 欄を並べる入力のダイアログ。欄の間隔とボタンの強弱を、どの入力のダイアログでもそろえる。 */
+@Composable
+fun InputDialog(
+    title: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    confirmEnabled: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = content) },
+        confirmButton = { DialogConfirmButton(confirmLabel, onConfirm, enabled = confirmEnabled) },
+        dismissButton = { DialogDismissButton(onDismiss) },
     )
 }
 
@@ -278,7 +329,8 @@ fun NavRow(icon: ImageVector, title: String, note: String? = null, onClick: () -
 /** 文だけの行(説明や状態)。設定のまとまりの中に置く。 */
 @Composable
 fun InfoRow(icon: ImageVector?, content: @Composable ColumnScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+    // 中身が何行にもなる(許可の案内など)ので、アイコンは真ん中でなく上にそろえる
+    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Top) {
         if (icon != null) LeadingIcon(icon)
         Column(
             Modifier.weight(1f).padding(start = if (icon != null) 16.dp else 0.dp),
@@ -399,7 +451,7 @@ private fun PickerBox(label: String, value: String, onClick: () -> Unit, modifie
 
 /** 日付を選ぶボタン。[maxDate] より後の日は選べない。 */
 @Composable
-fun DateField(label: String, date: LocalDate, onChange: (LocalDate) -> Unit, maxDate: LocalDate? = null, modifier: Modifier = Modifier) {
+fun DateField(label: String, date: LocalDate, onChange: (LocalDate) -> Unit, modifier: Modifier = Modifier, maxDate: LocalDate? = null) {
     var open by remember { mutableStateOf(false) }
     PickerBox(label, date.toString(), { open = true }, modifier)
     if (open) {
@@ -414,12 +466,12 @@ fun DateField(label: String, date: LocalDate, onChange: (LocalDate) -> Unit, max
         DatePickerDialog(
             onDismissRequest = { open = false },
             confirmButton = {
-                TextButton(onClick = {
+                DialogConfirmButton("決定", {
                     state.selectedDateMillis?.let { onChange(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
                     open = false
-                }) { Text("決定") }
+                })
             },
-            dismissButton = { TextButton(onClick = { open = false }) { Text("やめる") } },
+            dismissButton = { DialogDismissButton { open = false } },
         ) { DatePicker(state = state) }
     }
 }
@@ -436,12 +488,12 @@ fun TimeField(label: String, time: LocalTime?, onChange: (LocalTime) -> Unit, mo
             title = { Text(label) },
             text = { TimePicker(state = state) },
             confirmButton = {
-                TextButton(onClick = {
+                DialogConfirmButton("決定", {
                     onChange(LocalTime.of(state.hour, state.minute))
                     open = false
-                }) { Text("決定") }
+                })
             },
-            dismissButton = { TextButton(onClick = { open = false }) { Text("やめる") } },
+            dismissButton = { DialogDismissButton { open = false } },
         )
     }
 }

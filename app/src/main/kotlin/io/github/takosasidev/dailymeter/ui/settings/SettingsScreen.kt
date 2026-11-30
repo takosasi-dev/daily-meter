@@ -69,6 +69,13 @@ fun SettingsScreen(settings: AppSettingsEntity, onOpenBackup: () -> Unit, onOpen
     fun update(change: (AppSettingsEntity) -> AppSettingsEntity) {
         appScope.launch { SettingsRepo.update(context, change) }
     }
+    // テーマの色とダークモードはウィジェットの配色にも効くので、変えたら描き直す
+    fun updateLook(change: (AppSettingsEntity) -> AppSettingsEntity) {
+        appScope.launch {
+            SettingsRepo.update(context, change)
+            ModuleRegistry.refreshWidgets()
+        }
+    }
 
     // この日数のあいだ記録が無いモジュールと、いま ON のリマインダの有無
     var unused by remember { mutableStateOf(emptySet<ModuleId>()) }
@@ -129,7 +136,7 @@ fun SettingsScreen(settings: AppSettingsEntity, onOpenBackup: () -> Unit, onOpen
                             options = listOf("DYNAMIC" to "壁紙に合わせる", "MANUAL" to "色を選ぶ"),
                             selected = settings.themeColorMode,
                             onSelect = { mode ->
-                                update { it.copy(themeColorMode = mode, manualThemeColor = it.manualThemeColor ?: PaletteColors.first().second.toArgb()) }
+                                updateLook { it.copy(themeColorMode = mode, manualThemeColor = it.manualThemeColor ?: PaletteColors.first().second.toArgb()) }
                             },
                         )
                         if (settings.themeColorMode == "MANUAL") {
@@ -144,7 +151,7 @@ fun SettingsScreen(settings: AppSettingsEntity, onOpenBackup: () -> Unit, onOpen
                                             .padding(if (selected) 5.dp else 0.dp)
                                             .clip(CircleShape)
                                             .background(color)
-                                            .clickable { update { it.copy(manualThemeColor = color.toArgb()) } }
+                                            .clickable { updateLook { it.copy(manualThemeColor = color.toArgb()) } }
                                             .semantics { contentDescription = if (selected) "$name(選択中)" else name },
                                         contentAlignment = Alignment.Center,
                                     ) {
@@ -167,7 +174,7 @@ fun SettingsScreen(settings: AppSettingsEntity, onOpenBackup: () -> Unit, onOpen
                         Segmented(
                             options = listOf("SYSTEM" to "端末と同じ", "LIGHT" to "ライト", "DARK" to "ダーク"),
                             selected = settings.darkModeMode,
-                            onSelect = { mode -> update { it.copy(darkModeMode = mode) } },
+                            onSelect = { mode -> updateLook { it.copy(darkModeMode = mode) } },
                         )
                     }
                 },

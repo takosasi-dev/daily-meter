@@ -180,7 +180,8 @@ fun SleepHomeScreen(onEdit: (Long) -> Unit, onStats: () -> Unit, onSettings: () 
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { onEdit(0L) },
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                // この版の ExtendedFloatingActionButton は文字を読み上げから外すので、名前は記号の側に持たせる
+                icon = { Icon(Icons.Filled.Add, contentDescription = "時刻を入れて記録") },
                 text = { Text("時刻を入れて記録") },
             )
         },
@@ -477,6 +478,7 @@ private fun SleepEditForm(initial: SleepRecordEntity?, modifier: Modifier, onDon
             title = "長い昼寝です",
             text = "昼寝としては長い記録です(${Format.duration(minutes ?: 0)})。このまま保存しますか。",
             confirmLabel = "保存する",
+            destructive = false,
             onConfirm = {
                 confirmLongNap = false
                 save()

@@ -34,12 +34,19 @@ object DrinkStore {
      * 入れる前の日まで「飲まなかった日」に数えないため。
      */
     fun startDay(context: Context, records: List<DrinkRecordEntity>, soberDays: List<SoberDayEntity>): LocalDate? {
-        val installed = runCatching {
-            val millis = context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime
-            DayRule.dayOf(Instant.ofEpochMilli(millis), Clock.zone())
-        }.getOrNull()
         val oldest = (records.map { it.day } + soberDays.map { it.day }).minOrNull()?.let(LocalDate::parse)
-        return listOfNotNull(installed, oldest).minOrNull()
+        return listOfNotNull(installedDay(context), oldest).minOrNull()
+    }
+
+    /** 入れた時刻はプロセスの間は変わらないので、1 回だけ聞く(画面は記録が変わるたびに startDay を呼ぶ。パッケージの問い合わせは別のプロセスへの呼び出し)。 */
+    @Volatile
+    private var installedMillis: Long? = null
+
+    private fun installedDay(context: Context): LocalDate? {
+        val millis = installedMillis ?: runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime
+        }.getOrNull()?.also { installedMillis = it }
+        return millis?.let { DayRule.dayOf(Instant.ofEpochMilli(it), Clock.zone()) }
     }
 
     /** 検証は画面の側で済ませてある前提(DrinkCalc.validate)。純アルコール量はここで計算し直す。 */

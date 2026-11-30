@@ -49,7 +49,6 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.WbSunny
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -58,10 +57,8 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -103,6 +100,7 @@ import io.github.takosasidev.dailymeter.ui.common.ChoiceChips
 import io.github.takosasidev.dailymeter.ui.common.ConfirmDialog
 import io.github.takosasidev.dailymeter.ui.common.EmptyState
 import io.github.takosasidev.dailymeter.ui.common.GroupGap
+import io.github.takosasidev.dailymeter.ui.common.InputDialog
 import io.github.takosasidev.dailymeter.ui.common.MeterBar
 import io.github.takosasidev.dailymeter.ui.common.ScreenScaffold
 import io.github.takosasidev.dailymeter.ui.common.groupShape
@@ -225,10 +223,20 @@ fun HabitHomeScreen(onEdit: (Long) -> Unit, onDetail: (Long) -> Unit, onStats: (
         HabitModule.pendingHabitId.value = null
     }
 
-    val due = views.filter { HabitRule.isDue(it.def, today) }
-    val shown = due.filter { v ->
-        (query.isBlank() || v.habit.name.contains(query.trim(), ignoreCase = true)) &&
-            (categoryFilter == -1L || (v.habit.categoryId ?: 0L) == categoryFilter)
+    // 並べ替え・絞り込みと、行ごとの連続の数え上げは、元の記録か条件が変わった時だけやり直す
+    // (検索の 1 文字ごとや、メニューの開け閉めで全部の習慣の連続を数え直さない)。0 時をまたいだ時は today が変わってやり直す
+    val due = remember(views, today) { views.filter { HabitRule.isDue(it.def, today) } }
+    val shown = remember(due, query, categoryFilter) {
+        due.filter { v ->
+            (query.isBlank() || v.habit.name.contains(query.trim(), ignoreCase = true)) &&
+                (categoryFilter == -1L || (v.habit.categoryId ?: 0L) == categoryFilter)
+        }
+    }
+    val summaries = remember(due, today, week) { due.associate { it.habit.id to it.summary(today, week) } }
+    val groups = remember(categories, shown) {
+        (categories.map { it.id to it.name } + (0L to "未分類"))
+            .map { (id, name) -> Triple(id, name, shown.filter { (it.habit.categoryId ?: 0L) == id }) }
+            .filter { it.third.isNotEmpty() }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -244,7 +252,8 @@ fun HabitHomeScreen(onEdit: (Long) -> Unit, onDetail: (Long) -> Unit, onStats: (
             floatingActionButton = {
                 ExtendedFloatingActionButton(
                     onClick = { onEdit(0L) },
-                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    // この版の ExtendedFloatingActionButton は文字を読み上げから外すので、名前は記号の側に持たせる
+                    icon = { Icon(Icons.Filled.Add, contentDescription = "習慣を作る") },
                     text = { Text("習慣を作る") },
                 )
             },
@@ -293,9 +302,6 @@ fun HabitHomeScreen(onEdit: (Long) -> Unit, onDetail: (Long) -> Unit, onStats: (
                 }
                 if (shown.isEmpty()) item { Text("この条件に合う、今日の習慣はありません。", modifier = Modifier.padding(16.dp)) }
                 // カテゴリごとにまとめる。見出しを押すと畳める
-                val groups = (categories.map { it.id to it.name } + (0L to "未分類"))
-                    .map { (id, name) -> Triple(id, name, shown.filter { (it.habit.categoryId ?: 0L) == id }) }
-                    .filter { it.third.isNotEmpty() }
                 groups.forEach { (groupId, name, members) ->
                     val folded = collapsed[groupId] == true
                     if (categories.isNotEmpty()) {
@@ -325,7 +331,7 @@ fun HabitHomeScreen(onEdit: (Long) -> Unit, onDetail: (Long) -> Unit, onStats: (
                                 view = view,
                                 today = today,
                                 shape = groupShape(index, members.size),
-                                summary = view.summary(today, week),
+                                summary = summaries.getValue(view.habit.id),
                                 done = view.isDone(today),
                                 frozen = view.entries[today]?.status == CheckStatus.SKIPPED_FREEZE,
                                 animate = celebrate,
@@ -479,41 +485,41 @@ fun NumericDialog(view: HabitView, today: LocalDate, onAdd: (Double) -> Unit, on
     var text by remember { mutableStateOf("") }
     val value = text.trim().toDoubleOrNull()
     val current = view.entries[today]?.numericValue ?: 0.0
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(view.habit.name) },
-        text = {
-            Column {
-                Text("$today の合計: ${Format.number(current)} / ${Format.number(view.def.numericTarget ?: 1.0)} ${view.habit.goalUnit.orEmpty()}")
-                OutlinedTextField(
-                    text, { text = it }, label = { Text("足す数字") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                )
-            }
-        },
-        confirmButton = { TextButton(enabled = value != null && value > 0, onClick = { onAdd(value ?: 0.0) }) { Text("足す") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("やめる") } },
-    )
+    val target = view.def.numericTarget ?: 1.0
+    InputDialog(
+        title = view.habit.name,
+        confirmLabel = "足す",
+        confirmEnabled = value != null && value > 0,
+        onConfirm = { onAdd(value ?: 0.0) },
+        onDismiss = onDismiss,
+    ) {
+        Text("$today の合計", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            "${Format.number(current)} / ${Format.number(target)} ${view.habit.goalUnit.orEmpty()}".trim(),
+            style = MaterialTheme.typography.titleLargeEmphasized,
+        )
+        MeterBar((current / target).toFloat(), trackColor = MaterialTheme.colorScheme.secondaryContainer)
+        OutlinedTextField(
+            text, { text = it }, label = { Text("足す数字") }, singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        )
+    }
 }
 
 @Composable
 fun NoteDialog(initialMemo: String, initialMood: Int, onSave: (String, Int) -> Unit, onDismiss: () -> Unit) {
     var memo by remember { mutableStateOf(initialMemo) }
     var mood by remember { mutableIntStateOf(initialMood) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("メモと気分") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(memo, { memo = it }, label = { Text("メモ(任意)") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-                Text("気分(1 = よくない 〜 5 = とてもよい)", style = MaterialTheme.typography.bodySmall)
-                ChoiceChips(listOf(0 to "なし") + (1..5).map { it to "$it" }, mood, { mood = it })
-            }
-        },
-        confirmButton = { TextButton(onClick = { onSave(memo, mood) }) { Text("保存") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("やめる") } },
-    )
+    InputDialog(title = "メモと気分", confirmLabel = "保存", onConfirm = { onSave(memo, mood) }, onDismiss = onDismiss) {
+        OutlinedTextField(
+            memo, { memo = it }, label = { Text("メモ(任意)") }, shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth(), minLines = 2,
+        )
+        Text("気分(1 = よくない 〜 5 = とてもよい)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ChoiceChips(listOf(0 to "なし") + (1..5).map { it to "$it" }, mood, { mood = it })
+    }
 }
 
 private class ConfettiPiece(val x: Float, val speed: Float, val phase: Float, val width: Float, val color: Color)

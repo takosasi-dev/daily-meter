@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- targetCell* は Android 12 以降だけが読む(それより前は minWidth/minHeight で決まる)。分かって使っているので lint の警告を外す。 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="UnusedAttribute"
     android:description="@string/widget_sleep_description"
     android:initialLayout="@layout/glance_default_loading_layout"
     android:minWidth="110dp"

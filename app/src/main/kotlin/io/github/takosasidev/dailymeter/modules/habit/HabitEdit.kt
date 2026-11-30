@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -43,7 +42,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -80,6 +78,7 @@ import io.github.takosasidev.dailymeter.platform.settings.appScope
 import io.github.takosasidev.dailymeter.ui.common.ChoiceChips
 import io.github.takosasidev.dailymeter.ui.common.ConfirmDialog
 import io.github.takosasidev.dailymeter.ui.common.GroupGap
+import io.github.takosasidev.dailymeter.ui.common.InputDialog
 import io.github.takosasidev.dailymeter.ui.common.ScreenScaffold
 import io.github.takosasidev.dailymeter.ui.common.Segmented
 import io.github.takosasidev.dailymeter.ui.common.groupShape
@@ -459,18 +458,21 @@ fun HabitManageScreen(onEdit: (Long) -> Unit, onBack: () -> Unit) {
 
     renameFor?.let { category ->
         var text by remember(category.id) { mutableStateOf(category.name) }
-        AlertDialog(
-            onDismissRequest = { renameFor = null },
-            title = { Text("カテゴリの名前") },
-            text = { OutlinedTextField(text, { text = it }, singleLine = true) },
-            confirmButton = {
-                TextButton(enabled = text.isNotBlank(), onClick = {
-                    renameFor = null
-                    appScope.launch { dao.putCategory(category.copy(name = text.trim())) }
-                }) { Text("保存") }
+        InputDialog(
+            title = "カテゴリの名前を変える",
+            confirmLabel = "保存",
+            confirmEnabled = text.isNotBlank(),
+            onConfirm = {
+                renameFor = null
+                appScope.launch { dao.putCategory(category.copy(name = text.trim())) }
             },
-            dismissButton = { TextButton(onClick = { renameFor = null }) { Text("やめる") } },
-        )
+            onDismiss = { renameFor = null },
+        ) {
+            OutlinedTextField(
+                text, { text = it }, label = { Text("名前") }, singleLine = true,
+                shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
     deleteFor?.let { category ->
         val members = habits.count { it.categoryId == category.id }
